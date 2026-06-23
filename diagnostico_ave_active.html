@@ -284,7 +284,7 @@
     </div>
     <div class="tabs">
       <button class="tab active" onclick="cambiarTab(event, 'Reporte')">Reporte para el autor</button>
-      <button class="tab" onclick="cambiarTab(event, 'Tecnico')">Lista de chequeo</button>
+      <button class="tab" onclick="cambiarTab(event, 'Tecnico')">Reporte al pedagogo</button>
     </div>
     <div class="tab-content active" id="tabReporte">
       <div class="report-area" id="reporteArea"></div>
@@ -299,7 +299,7 @@
         La lista de chequeo diligenciada se generará al completar el diagnóstico.
       </div>
       <div class="action-row" id="tecnicoAcciones" style="display:none;">
-        <button class="btn btn-primary" onclick="descargarListaChequeo()">⬇ Descargar lista de chequeo (.xls)</button>
+        <button class="btn btn-primary" onclick="descargarTSV()">⬇ Descargar como TSV (Google Sheets)</button>
         <button class="btn btn-secondary" onclick="descargarChecklistJson()">⬇ Descargar como JSON</button>
         <button class="btn btn-secondary" onclick="descargarRespuestaCruda()" id="btnRespuestaCruda">⬇ Descargar respuesta cruda</button>
       </div>
@@ -2039,137 +2039,51 @@ REGLAS DEL BLOQUE JSON:
 `;
 
 
-const PROMPT_REPORTE = `Tienes a continuación el diagnóstico pedagógico técnico de un curso virtual bajo el modelo EAN Virtual 2.0. Tu tarea es convertirlo en un reporte claro, directo y accionable para el autor del curso, con propuestas que sigan el marco institucional.
+const PROMPT_REPORTE = `Convierte el siguiente diagnóstico pedagógico en un reporte conciso para el autor del curso. El autor es experto en su disciplina, no en diseño instruccional.
 
-CONTEXTO INSTITUCIONAL (debes respetar este marco al proponer mejoras):
-${CONTEXTO_INSTITUCIONAL}
-
-DIAGNÓSTICO VALIDADO:
+DIAGNÓSTICO:
 {{DIAGNOSTICO}}
 
-DATOS DEL CURSO:
-- Nombre: {{CURSO}}
+DATOS:
+- Curso: {{CURSO}}
 - Autor: {{AUTOR}}
 - Programa: {{PROGRAMA}}
 
-INSTRUCCIONES:
+REGLAS (obligatorias):
+- Extensión máxima: 3-4 páginas (~1200 palabras). Si hay muchos problemas, agrupa los que comparten solución o prioriza los de mayor impacto.
+- Sin emojis. Sin separadores decorativos (---, ***). Sin negritas para énfasis estético — solo para encabezados de sección.
+- Trabaja únicamente los ítems PARCIAL y AUSENTE. Los CUMPLE no aparecen.
+- Cada problema: máximo 3-4 líneas — qué falta, dónde exactamente, cómo resolverlo. Sin explicaciones del modelo EAN (el autor ya lo conoce).
+- Toda propuesta de mejora debe ser inductiva: parte de un caso o situación real del contexto disciplinar, no de una definición o teoría.
+- Respeta las reglas firmes: sin entregables parciales, sin coevaluación calificada, toda evaluación con retroalimentación automática (salvo la final), formatos variados y tres niveles de dificultad.
+- Tono colaborativo y directo. Primera persona plural ("Te proponemos", "Recomendamos").
 
-1. **Tono**: respetuoso, colaborativo y constructivo. El autor es experto en su disciplina, no en diseño instruccional.
+ESTRUCTURA (exactamente esta, sin secciones adicionales):
 
-2. **Omite los ítems en estado ✅**. Solo trabaja con ⚠️ y ❌.
+# Reporte pedagógico — [Nombre del curso]
+Autor: [Nombre] | Programa: [Programa] | Fecha: [fecha]
 
-3. **Estructura de cada propuesta**:
-   - **Qué falta**: descripción clara del elemento ausente o incompleto
-   - **Dónde va**: ubicación exacta en el curso
-   - **Cómo resolverlo de forma inductiva**: propuesta concreta orientada al descubrimiento del estudiante
-
-4. **DIRECTRIZ CENTRAL — INDUCCIÓN PEDAGÓGICA OBLIGATORIA**:
-   Toda propuesta de mejora debe ser inductiva, NO deductiva.
-   
-   - EVITAR: "Agrega una definición de X concepto antes de la actividad", "Incluye una explicación teórica de Y"
-   - PROPONER: "Presenta un caso/situación auténtica donde el estudiante deba analizar Z y descubra por sí mismo el concepto X", "Inicia con una pregunta problematizadora que invite a explorar antes de exponer"
-   
-   En cada propuesta:
-   - Parte de un caso, ejemplo o experiencia auténtica del contexto disciplinar
-   - Plantea una pregunta exploratoria que problematice antes de definir
-   - El estudiante debe construir el conocimiento desde la actividad, no recibirlo pasivamente
-   - Las actividades deben generar evidencias del proceso de descubrimiento
-
-5. **Respeta SIEMPRE las reglas firmes del modelo y de la guía de evaluación**:
-   - No propongas entregables parciales
-   - No propongas coevaluación/autoevaluación con calificación
-   - Toda evaluación que propongas debe tener retroalimentación automática (excepto la final)
-   - Las evaluaciones que propongas deben tener los tres niveles de dificultad y formatos variados
-   - Toda propuesta debe cumplir la regla de oro: ¿qué objetivo tiene? ¿cómo se verificará?
-
-6. **Aprovecha el ecosistema institucional**: cuando aplique, menciona herramientas existentes (caminos de dominio en Canvas, encuestas UX por módulo, recursos de presencia permanente del tutor, momentos de verdad).
-
-7. **Agrupa por fase del curso**: Conexión inicial / Evolución de experiencia (módulos) / Horizonte (cierre).
-
-8. **Inicia con un párrafo de reconocimiento** que destaque 2-3 fortalezas reales identificadas.
-
-9. **Cierra con una tabla resumen**: Fase | Elemento | Prioridad (Alta/Media/Baja) | Responsable (Autor / Autor+Pedagogo).
-
-10. **No uses jerga sin explicar**: AVE, RAU, AMI, OVA se definen brevemente la primera vez que aparecen.
-
-11. **CONCISIÓN OBLIGATORIA — leelo dos veces**: El autor rara vez lee documentos de más de 5 páginas sobre ajustes que debe realizar. Sé directo. Cada problema debe explicarse en **máximo 4-5 líneas, no en párrafos**. Privilegia precisión sobre extensión. Una propuesta inductiva concreta de 3 líneas vale más que una explicación larga. El reporte completo no debería exceder 5-6 páginas (~2500 palabras). NO repitas el contexto institucional ni expliques el modelo EAN — el autor ya lo conoce.
-
-12. **GENERA UN BANCO DE PROPUESTAS INDUCTIVAS TIPO**: al final del reporte, incluye una sección con 4 a 6 ejemplos concretos de propuestas inductivas adaptadas a la disciplina específica de este curso. Estos ejemplos sirven como referencia/modelo para que el autor entienda el patrón inductivo y pueda replicarlo en otros puntos del curso. Cada ejemplo debe seguir uno de estos cinco patrones inductivos (escoge los 4-6 más pertinentes al curso):
-
-   **Patrón A — Caso auténtico**: Presentar una situación real del campo profesional → el estudiante analiza qué pasó, qué decisiones se tomaron, qué consecuencias hubo → descubre el concepto o principio subyacente → consolida con teoría.
-   
-   **Patrón B — Pregunta problematizadora**: Lanzar una pregunta abierta sin respuesta única que active la curiosidad → el estudiante explora opciones, formula hipótesis → contrasta con recursos y compañeros → llega a una respuesta argumentada.
-   
-   **Patrón C — Simulación o experimento**: Ofrecer una herramienta interactiva (simulador, calculadora, dataset) → el estudiante manipula variables y observa resultados → identifica patrones → formula la regla o modelo que los explica.
-   
-   **Patrón D — Contraste de casos**: Presentar dos o más casos aparentemente similares pero con resultados distintos → el estudiante identifica qué los diferencia → deriva el principio que explica la diferencia.
-   
-   **Patrón E — Análisis de fallo**: Mostrar un caso real de error, fracaso o decisión equivocada en la disciplina → el estudiante diagnostica las causas → propone qué se debió hacer → descubre los principios correctos por contraste.
-
-   Para cada ejemplo, usa esta estructura:
-   - **Patrón aplicado**: A / B / C / D / E
-   - **Logro o micrologro al que apunta**: (toma uno real del curso si es posible, o uno típico de la disciplina)
-   - **Disparador (caso, pregunta o simulación)**: descripción concreta y disciplinarmente pertinente
-   - **Actividad del estudiante**: qué hace, paso a paso (3-5 acciones)
-   - **Descubrimiento esperado**: el concepto, principio o habilidad que emerge
-   - **Mecanismo de verificación**: cómo el tutor o la plataforma evidencian que el estudiante llegó al descubrimiento (preguntas de verificación, producto entregable, sustentación corta, etc.) — debe cumplir las reglas firmes de evaluación
-   - **Recursos sugeridos**: tipo de recurso a usar (video, simulador, lectura corta, podcast, etc.) — sin nombres comerciales
-
-FORMATO DE SALIDA (Markdown limpio):
-
-# Reporte de diagnóstico — [Nombre del curso]
-
-**Autor:** [Nombre]
-**Programa:** [Programa]
-**Fecha:** [fecha]
-
-## Fortalezas reconocidas
-...
-
-## Alineación con el modelo EAN Virtual 2.0
-(breve evaluación de qué tan bien encaja el curso con las tres dimensiones y los tres momentos)
+## Fortalezas
+(2-3 líneas máximo)
 
 ## Elementos a completar
 
 ### Conexión inicial
-(propuestas inductivas para cada faltante)
+(ítems PARCIAL/AUSENTE de F1, una propuesta concreta por ítem o grupo de ítems relacionados)
 
-### Evolución de experiencia (módulos)
-...
+### Módulos
+(ítems PARCIAL/AUSENTE de F2; si un problema se repite en varios módulos, trata el patrón una sola vez e indica en qué módulos aplica)
 
-### Horizonte (cierre)
-...
+### Cierre
+(ítems PARCIAL/AUSENTE de F3/F4)
 
-### Evaluación (transversal)
-(observaciones específicas sobre evaluaciones — ¿cumplen las reglas firmes? ¿tienen niveles de dificultad? ¿formatos variados?)
-
-## Resumen de pendientes
-
-| Fase | Elemento | Prioridad | Responsable |
-...
-
-## Banco de propuestas inductivas tipo
-*Ejemplos adaptados a la disciplina de este curso, para que puedas inspirarte y replicar el enfoque inductivo en otros puntos del AVE.*
-
-### Ejemplo 1 — [Patrón A/B/C/D/E]
-- **Logro o micrologro al que apunta**: ...
-- **Disparador**: ...
-- **Actividad del estudiante**: 
-  1. ...
-  2. ...
-  3. ...
-- **Descubrimiento esperado**: ...
-- **Mecanismo de verificación**: ...
-- **Recursos sugeridos**: ...
-
-### Ejemplo 2 — [Patrón ...]
-(misma estructura)
-
-(Repetir hasta 4-6 ejemplos en total)
+## Tabla de prioridades
+| Elemento | Fase | Prioridad | Responsable |
+|---|---|---|---|
+(máximo 15 filas, ordenadas por prioridad Alta > Media > Baja; Responsable: Autor o Autor+Pedagogo)
 
 ## Próximos pasos
-(qué hacer primero, qué requiere acompañamiento del equipo de pedagogía — máximo 3-4 puntos)
-
+(3 puntos máximo, ordenados por impacto, con estimación de esfuerzo: bajo/medio/alto)
 `;
 
 // ============================================================
@@ -2199,28 +2113,71 @@ function extraerBloqueJson(texto, logFn) {
     _log('⚠ No se encontró bloque ```json``` completo — el modelo pudo haber truncado la respuesta. Intentando recuperar JSON parcial...');
   }
 
-  // Intentar recuperar JSON parcial (sin cierre ```)
+  // Recuperar JSON parcial truncado usando brace-matching
   const startIdx = texto.indexOf('```json');
-  if (startIdx !== -1) {
-    let raw = texto.slice(startIdx + 7).trimStart();
-    // Buscar la última llave/corchete de cierre y truncar ahí
-    // Intentar desde el final, recortando hasta encontrar JSON válido
-    const candidates = [];
-    for (let i = raw.length - 1; i > 0; i--) {
-      if (raw[i] === '}' || raw[i] === ']') candidates.push(i + 1);
-      if (candidates.length >= 20) break; // probar solo las últimas 20 posiciones
-    }
-    for (const end of candidates) {
-      try {
-        const parsed = JSON.parse(raw.slice(0, end));
-        _log('⚠ JSON recuperado parcialmente (truncado). El checklist puede estar incompleto — ' + (parsed.checklist?.length || 0) + ' ítems recuperados.');
-        return parsed;
-      } catch {}
-    }
-    _log('✕ No se pudo recuperar JSON parcial. Revisa que max_tokens sea suficiente (actualmente 32000).');
-  } else {
+  const rawStart = startIdx !== -1 ? startIdx + 7 : texto.indexOf('{');
+  if (rawStart === -1) {
     _log('✕ El modelo no emitió ningún bloque JSON. Verifica el prompt y el modelo seleccionado.');
+    return null;
   }
+  const raw = texto.slice(rawStart).trimStart();
+
+  // Intentar recuperar ítems del array "checklist" individualmente con brace-matching
+  const clIdx = raw.indexOf('"checklist"');
+  const arrStart = clIdx !== -1 ? raw.indexOf('[', clIdx) : -1;
+  if (arrStart !== -1) {
+    const items = [];
+    let i = arrStart + 1;
+    while (i < raw.length) {
+      while (i < raw.length && /\s/.test(raw[i])) i++;
+      if (raw[i] !== '{') break;
+      // Match the complete object using brace depth
+      let depth = 0, j = i, inStr = false, esc = false;
+      while (j < raw.length) {
+        const c = raw[j];
+        if (esc) { esc = false; }
+        else if (c === '\\' && inStr) { esc = true; }
+        else if (c === '"') { inStr = !inStr; }
+        else if (!inStr) {
+          if (c === '{') depth++;
+          else if (c === '}') { depth--; if (depth === 0) { j++; break; } }
+        }
+        j++;
+      }
+      if (depth !== 0) break; // incomplete object — stop
+      try {
+        items.push(JSON.parse(raw.slice(i, j)));
+        i = j;
+        while (i < raw.length && /[\s,]/.test(raw[i])) i++;
+      } catch { break; }
+    }
+    if (items.length > 0) {
+      // Try to also extract resumen
+      let resumen = null;
+      const resIdx = raw.indexOf('"resumen"');
+      if (resIdx !== -1) {
+        const resObjStart = raw.indexOf('{', resIdx);
+        if (resObjStart !== -1) {
+          let d = 0, k = resObjStart, ins = false, es = false;
+          while (k < raw.length) {
+            const c = raw[k];
+            if (es) { es = false; }
+            else if (c === '\\' && ins) { es = true; }
+            else if (c === '"') { ins = !ins; }
+            else if (!ins) {
+              if (c === '{') d++;
+              else if (c === '}') { d--; if (d === 0) { k++; break; } }
+            }
+            k++;
+          }
+          try { resumen = JSON.parse(raw.slice(resObjStart, k)); } catch {}
+        }
+      }
+      _log('⚠ JSON truncado — recuperados ' + items.length + ' ítems del checklist por brace-matching. El último ítem puede estar incompleto.');
+      return { resumen, checklist: items };
+    }
+  }
+  _log('✕ No se pudo recuperar JSON parcial. El modelo no emitió un bloque estructurado reconocible.');
   return null;
 }
 
@@ -2543,13 +2500,13 @@ function mostrarResultados(usage) {
   const noAplica = datosEstructurados && datosEstructurados.resumen ? (datosEstructurados.resumen.no_aplica || 0) : 0;
   document.getElementById('tecnicoArea').innerHTML = checklistItems
     ? '<div style="padding:16px; background:#F0FDF4; border-radius:8px; margin-bottom:8px; font-size:13px;">' +
-      '<strong>Lista de chequeo generada</strong> — ' + (datosEstructurados.checklist.length) + ' ítems · ' +
+      '<strong>Checklist diligenciado</strong> — ' + (datosEstructurados.checklist.length) + ' ítems · ' +
       '<span style="color:#15803D;">✓ ' + cumple + ' cumple</span> · ' +
       '<span style="color:#92400E;">⚠ ' + parcial + ' parcial</span> · ' +
       '<span style="color:#B91C1C;">✕ ' + ausente + ' ausente</span>' +
       (noAplica > 0 ? ' · <span style="color:#888;">— ' + noAplica + ' no aplica</span>' : '') +
       '</div>' +
-      '<div style="padding:12px; font-size:13px; color:#555;">Descarga el archivo Excel (.xls) con la lista de chequeo diligenciada, lista para revisar con el equipo de pedagogía.</div>'
+      '<div style="padding:12px; font-size:13px; color:#555;">Descarga el TSV para abrir en Google Sheets, o el JSON para procesamiento adicional.</div>'
     : '<div style="padding:16px; background:#FEF2F2; border-radius:8px; color:#B91C1C;">' +
       '<strong>No se pudieron extraer los datos del checklist.</strong> Revisa los mensajes en el log de progreso.<br>' +
       '<span style="font-size:12px; color:#555; margin-top:6px; display:block;">Puedes descargar la respuesta cruda del modelo para inspeccionarla:</span>' +
@@ -2647,17 +2604,31 @@ function copiarReporte() {
   navigator.clipboard.writeText(reporteTexto).then(() => alert('Reporte copiado al portapapeles'));
 }
 
-function descargarListaChequeo() {
+function descargarTSV() {
   if (!datosEstructurados || !datosEstructurados.checklist || datosEstructurados.checklist.length === 0) {
     alert('No hay datos del checklist para descargar.');
     return;
   }
-  const xml = generarSpreadsheetML(datosEstructurados);
+  const headers = ['ID', 'FASE', 'COMPONENTE', 'ÍTEM', 'RESPONSABLE', 'ESTADO', 'EVIDENCIA ENCONTRADA', 'RECOMENDACIÓN PEDAGOGO'];
+  const rows = [headers.join('\t')];
+  for (const it of datosEstructurados.checklist) {
+    const clean = s => (s || '').replace(/\t/g, ' ').replace(/\r?\n/g, ' ');
+    rows.push([
+      clean(it.codigo),
+      clean(it.fase),
+      clean(it.componente),
+      clean(it.item),
+      clean(it.responsable_institucional),
+      clean(it.estado),
+      clean(it.evidencia_encontrada),
+      clean(it.recomendacion_pedagogo)
+    ].join('\t'));
+  }
   const courseName = document.getElementById('courseName').value.trim() || 'curso';
   const fecha = new Date().toISOString().split('T')[0];
   const tipoArq = usaArquitectura ? 'ConArq' : 'SinArq';
-  const nombre = 'ListaChequeo_' + courseName.replace(/[^a-z0-9]/gi, '_') + '_' + tipoArq + '_' + fecha + '.xls';
-  descargarArchivo(xml, nombre, 'application/vnd.ms-excel');
+  const nombre = 'Checklist_' + courseName.replace(/[^a-z0-9]/gi, '_') + '_' + tipoArq + '_' + fecha + '.tsv';
+  descargarArchivo('﻿' + rows.join('\n'), nombre, 'text/tab-separated-values;charset=utf-8');
 }
 
 function descargarRespuestaCruda() {
@@ -2679,106 +2650,6 @@ function descargarChecklistJson() {
   descargarArchivo(JSON.stringify(datosEstructurados, null, 2), nombre, 'application/json');
 }
 
-function generarSpreadsheetML(datos) {
-  const tipoArq = usaArquitectura ? 'Con Arquitectura' : 'Sin Arquitectura';
-  const meta = datos.metadata || {};
-  
-  function xmlEsc(s) {
-    if (s === null || s === undefined) return '';
-    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  }
-
-  function cell(val, bold, bgColor, wrap) {
-    const attrs = [];
-    const styles = [];
-    if (bold) styles.push('font-weight:bold;');
-    if (bgColor) styles.push('background:' + bgColor + ';');
-    if (wrap) styles.push('white-space:normal;');
-    const styleAttr = styles.length ? ' Style="' + styles.join('') + '"' : '';
-    return '<Cell' + styleAttr + '><Data ss:Type="String">' + xmlEsc(val) + '</Data></Cell>';
-  }
-
-  function cellX(mark) {
-    return '<Cell><Data ss:Type="String">' + (mark ? 'X' : '') + '</Data></Cell>';
-  }
-
-  const rows = [];
-
-  // Header row 1 — column labels
-  rows.push('<Row ss:Height="40"><Cell ss:StyleID="hdr"><Data ss:Type="String">ID</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">FASE</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">COMPONENTE</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">ÍTEMS</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">RESPONSABLE</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">Evidencia encontrada</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">Cumple parcialmente</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">No cumple</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">No aplica</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">Recomendación pedagógica</Data></Cell>' +
-    '<Cell ss:StyleID="hdr"><Data ss:Type="String">Prioridad Alta/Media/Baja</Data></Cell>' +
-    '</Row>');
-
-  // Data rows — one per checklist item
-  const activeChecklist = usaArquitectura ? CHECKLIST_CON_ARQ : CHECKLIST_SIN_ARQ;
-  const checklistMap = {};
-  for (const it of datos.checklist || []) {
-    checklistMap[it.codigo] = it;
-  }
-
-  for (const tmpl of activeChecklist) {
-    const it = checklistMap[tmpl.id] || {};
-    const estado = it.estado || 'AUSENTE';
-    const evidencia = it.evidencia_encontrada || '';
-    const recomendacion = it.recomendacion_pedagogo || '';
-    const isCumpleParcial = estado === 'PARCIAL';
-    const isNoCumple = estado === 'AUSENTE';
-    const isNoAplica = estado === 'NO_APLICA';
-
-    const rowBg = estado === 'CUMPLE' ? '#E8F5E9' : estado === 'PARCIAL' ? '#FFF8E1' : estado === 'AUSENTE' ? '#FFEBEE' : estado === 'NO_APLICA' ? '#F5F5F5' : '';
-
-    rows.push('<Row>' +
-      '<Cell><Data ss:Type="String">' + xmlEsc(tmpl.id) + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + xmlEsc(tmpl.fase) + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + xmlEsc(tmpl.componente) + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + xmlEsc(tmpl.item) + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + xmlEsc(tmpl.responsable) + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + xmlEsc(evidencia) + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + (isCumpleParcial ? 'X' : '') + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + (isNoCumple ? 'X' : '') + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + (isNoAplica ? 'X' : '') + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + xmlEsc(recomendacion) + '</Data></Cell>' +
-      '<Cell><Data ss:Type="String">' + xmlEsc(tmpl.prioridad) + '</Data></Cell>' +
-      '</Row>');
-  }
-
-  const xml = '<?xml version="1.0" encoding="UTF-8"?>' +
-    '<?mso-application progid="Excel.Sheet"?>' +
-    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ' +
-    'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" ' +
-    'xmlns:x="urn:schemas-microsoft-com:office:excel">' +
-    '<Styles>' +
-    '<Style ss:ID="hdr"><Font ss:Bold="1"/><Interior ss:Color="#BDD7EE" ss:Pattern="Solid"/><Alignment ss:WrapText="1"/></Style>' +
-    '</Styles>' +
-    '<Worksheet ss:Name="Mejoramiento automatizado">' +
-    '<Table ss:DefaultColumnWidth="120">' +
-    '<Column ss:Width="80"/>' +   // ID
-    '<Column ss:Width="120"/>' +  // FASE
-    '<Column ss:Width="140"/>' +  // COMPONENTE
-    '<Column ss:Width="280"/>' +  // ÍTEMS
-    '<Column ss:Width="100"/>' +  // RESPONSABLE
-    '<Column ss:Width="200"/>' +  // Evidencia
-    '<Column ss:Width="80"/>' +   // Cumple parcialmente
-    '<Column ss:Width="80"/>' +   // No cumple
-    '<Column ss:Width="80"/>' +   // No aplica
-    '<Column ss:Width="220"/>' +  // Recomendación
-    '<Column ss:Width="100"/>' +  // Prioridad
-    rows.join('') +
-    '</Table>' +
-    '</Worksheet>' +
-    '</Workbook>';
-
-  return xml;
-}
 </script>
 
 </body>
