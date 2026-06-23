@@ -300,6 +300,8 @@
       </div>
       <div class="action-row" id="tecnicoAcciones" style="display:none;">
         <button class="btn btn-primary" onclick="descargarListaChequeo()">⬇ Descargar lista de chequeo (.xls)</button>
+        <button class="btn btn-secondary" onclick="descargarChecklistJson()">⬇ Descargar como JSON</button>
+        <button class="btn btn-secondary" onclick="descargarRespuestaCruda()" id="btnRespuestaCruda">⬇ Descargar respuesta cruda</button>
       </div>
     </div>
 
@@ -2001,13 +2003,9 @@ Cada ítem tiene un **código estable** del formato \`F{fase}.C{componente}.I{í
 
 ---
 
-FORMATO DE SALIDA: Emite directamente el bloque JSON estructurado obligatorio. No incluyas análisis en Markdown fuera del JSON; toda la información va dentro del JSON.
+FORMATO DE SALIDA: Tu respuesta debe ser ÚNICAMENTE el bloque JSON delimitado con \`\`\`json ... \`\`\`. No incluyas texto ni análisis fuera del JSON.
 
-BLOQUE JSON ESTRUCTURADO OBLIGATORIO:
-
-Al final de la respuesta, emite el JSON con la cobertura COMPLETA del checklist.
-
-**Delimita el JSON exactamente con estas marcas:**
+BLOQUE JSON OBLIGATORIO (responde solo esto):
 
 \`\`\`json
 {
@@ -2018,21 +2016,6 @@ Al final de la respuesta, emite el JSON con la cobertura COMPLETA del checklist.
     "no_aplica": <int>,
     "total_evaluados": <int>
   },
-  "alineacion_modelo_ean": [
-    { "aspecto": "tres_dimensiones", "estado": "CUMPLE|PARCIAL|AUSENTE", "observacion": "..." },
-    { "aspecto": "triple_conexion", "estado": "...", "observacion": "..." },
-    { "aspecto": "tres_momentos", "estado": "...", "observacion": "..." },
-    { "aspecto": "regla_de_oro", "estado": "...", "observacion": "..." }
-  ],
-  "cumplimiento_guia_evaluacion": [
-    { "criterio": "retroalimentacion_automatica", "estado": "...", "observacion": "..." },
-    { "criterio": "sin_entregables_parciales", "estado": "...", "observacion": "..." },
-    { "criterio": "sin_coevaluacion_calificada", "estado": "...", "observacion": "..." },
-    { "criterio": "resistencia_azar_ia_suplantacion", "estado": "...", "observacion": "..." },
-    { "criterio": "tres_niveles_dificultad", "estado": "...", "observacion": "..." },
-    { "criterio": "formatos_variados", "estado": "...", "observacion": "..." },
-    { "criterio": "rubricas_publicas_verificables", "estado": "...", "observacion": "..." }
-  ],
   "checklist": [
     {
       "codigo": "F1.C1.I1",
@@ -2044,8 +2027,6 @@ Al final de la respuesta, emite el JSON con la cobertura COMPLETA del checklist.
       "evidencia_encontrada": "...",
       "recomendacion_pedagogo": "..."
     }
-    // ... CONTINUAR CON TODOS los ítems del checklist, en el orden de los códigos
-  ]
   ]
 }
 \`\`\`
@@ -2054,6 +2035,7 @@ REGLAS DEL BLOQUE JSON:
 - El array \`checklist\` debe contener TODOS los ítems del checklist, con su estado evaluado, en el orden de los códigos.
 - Cada ítem debe incluir \`evidencia_encontrada\` y \`recomendacion_pedagogo\`.
 - Los ítems de módulo 4 (F2.C12 y F2.C13) marcados NO_APLICA deben tener estado "NO_APLICA".
+- No emitas NINGÚN texto fuera del bloque \`\`\`json ... \`\`\`. Empieza directamente con \`\`\`json.
 `;
 
 
@@ -2201,17 +2183,45 @@ let datosEstructurados = null; // JSON combinado para la pestaña Datos
 // EXTRACCIÓN Y COMBINACIÓN DE JSON ESTRUCTURADO
 // ============================================================
 // Extrae el primer bloque ```json ... ``` del texto. Devuelve el objeto parseado o null.
-function extraerBloqueJson(texto) {
-  if (!texto) return null;
-  // Buscar bloque ```json ... ```
+function extraerBloqueJson(texto, logFn) {
+  const _log = logFn || (msg => console.warn(msg));
+  if (!texto) { _log('⚠ extraerBloqueJson: texto vacío'); return null; }
+
+  // Intentar bloque completo ```json ... ```
   const match = texto.match(/```json\s*([\s\S]*?)\s*```/);
-  if (!match) return null;
-  try {
-    return JSON.parse(match[1]);
-  } catch (e) {
-    console.warn('Error parseando JSON estructurado:', e.message);
-    return null;
+  if (match) {
+    try {
+      return JSON.parse(match[1]);
+    } catch (e) {
+      _log('⚠ Error parseando JSON del bloque delimitado: ' + e.message + ' — intentando reparar...');
+    }
+  } else {
+    _log('⚠ No se encontró bloque ```json``` completo — el modelo pudo haber truncado la respuesta. Intentando recuperar JSON parcial...');
   }
+
+  // Intentar recuperar JSON parcial (sin cierre ```)
+  const startIdx = texto.indexOf('```json');
+  if (startIdx !== -1) {
+    let raw = texto.slice(startIdx + 7).trimStart();
+    // Buscar la última llave/corchete de cierre y truncar ahí
+    // Intentar desde el final, recortando hasta encontrar JSON válido
+    const candidates = [];
+    for (let i = raw.length - 1; i > 0; i--) {
+      if (raw[i] === '}' || raw[i] === ']') candidates.push(i + 1);
+      if (candidates.length >= 20) break; // probar solo las últimas 20 posiciones
+    }
+    for (const end of candidates) {
+      try {
+        const parsed = JSON.parse(raw.slice(0, end));
+        _log('⚠ JSON recuperado parcialmente (truncado). El checklist puede estar incompleto — ' + (parsed.checklist?.length || 0) + ' ítems recuperados.');
+        return parsed;
+      } catch {}
+    }
+    _log('✕ No se pudo recuperar JSON parcial. Revisa que max_tokens sea suficiente (actualmente 32000).');
+  } else {
+    _log('✕ El modelo no emitió ningún bloque JSON. Verifica el prompt y el modelo seleccionado.');
+  }
+  return null;
 }
 
 // Elimina el bloque ```json ... ``` del texto visible (queda solo el Markdown semántico)
@@ -2221,8 +2231,8 @@ function limpiarBloqueJson(texto) {
 }
 
 // Combina el JSON del diagnóstico con metadata
-function combinarJsonEstructurado(textoDiag, textoRep, metadata) {
-  const jsonDiag = extraerBloqueJson(textoDiag) || {};
+function combinarJsonEstructurado(textoDiag, textoRep, metadata, logFn) {
+  const jsonDiag = extraerBloqueJson(textoDiag, logFn) || {};
   if (Object.keys(jsonDiag).length === 0) return null;
   return {
     metadata: {
@@ -2348,6 +2358,7 @@ async function iniciarDiagnostico() {
     log('Reporte listo (' + reporteTexto.length + ' caracteres' + (r2.usage ? ', ' + r2.usage.input.toLocaleString('es') + ' tokens entrada / ' + r2.usage.output.toLocaleString('es') + ' salida' : '') + ')');
 
     // Extraer y combinar los JSON estructurados de ambas llamadas
+    log('Extrayendo datos del checklist...');
     datosEstructurados = combinarJsonEstructurado(diagnosticoTexto, reporteTexto, {
       curso: courseName,
       autor: authorName,
@@ -2362,11 +2373,11 @@ async function iniciarDiagnostico() {
         total: (r1.usage?.input || 0) + (r2.usage?.input || 0) + (r1.usage?.output || 0) + (r2.usage?.output || 0)
       },
       truncado: !!(r1.truncado || r2.truncado)
-    });
+    }, log);
     if (datosEstructurados) {
       log('✓ Checklist procesado: ' + (datosEstructurados.checklist?.length || 0) + ' ítems');
     } else {
-      log('⚠ No se pudieron extraer los datos del checklist (revisa que el modelo emita el bloque JSON delimitado)');
+      log('✕ No se pudieron extraer los datos del checklist. Ver mensajes anteriores para detalles.');
     }
 
     // Limpiar los bloques JSON del texto visible
@@ -2539,8 +2550,14 @@ function mostrarResultados(usage) {
       (noAplica > 0 ? ' · <span style="color:#888;">— ' + noAplica + ' no aplica</span>' : '') +
       '</div>' +
       '<div style="padding:12px; font-size:13px; color:#555;">Descarga el archivo Excel (.xls) con la lista de chequeo diligenciada, lista para revisar con el equipo de pedagogía.</div>'
-    : '<div style="padding:16px; color:#B91C1C;">No se pudieron extraer los datos del checklist. Revisa el log.</div>';
-  document.getElementById('tecnicoAcciones').style.display = checklistItems ? 'flex' : 'none';
+    : '<div style="padding:16px; background:#FEF2F2; border-radius:8px; color:#B91C1C;">' +
+      '<strong>No se pudieron extraer los datos del checklist.</strong> Revisa los mensajes en el log de progreso.<br>' +
+      '<span style="font-size:12px; color:#555; margin-top:6px; display:block;">Puedes descargar la respuesta cruda del modelo para inspeccionarla:</span>' +
+      '</div>';
+  // Mostrar panel de acciones siempre (al menos el botón de descarga cruda)
+  document.getElementById('tecnicoAcciones').style.display = 'flex';
+  const showChecklist = checklistItems ? '' : 'none';
+  document.querySelectorAll('#tecnicoAcciones button:not(#btnRespuestaCruda)').forEach(b => b.style.display = showChecklist);
 
   // Mostrar el uso de tokens
   const card = document.getElementById('usageCard');
@@ -2641,6 +2658,25 @@ function descargarListaChequeo() {
   const tipoArq = usaArquitectura ? 'ConArq' : 'SinArq';
   const nombre = 'ListaChequeo_' + courseName.replace(/[^a-z0-9]/gi, '_') + '_' + tipoArq + '_' + fecha + '.xls';
   descargarArchivo(xml, nombre, 'application/vnd.ms-excel');
+}
+
+function descargarRespuestaCruda() {
+  const courseName = document.getElementById('courseName').value.trim() || 'curso';
+  const fecha = new Date().toISOString().split('T')[0];
+  const nombre = 'RespuestaCruda_' + courseName.replace(/[^a-z0-9]/gi, '_') + '_' + fecha + '.txt';
+  descargarArchivo(diagnosticoTexto, nombre, 'text/plain');
+}
+
+function descargarChecklistJson() {
+  if (!datosEstructurados) {
+    alert('No hay datos del checklist para descargar.');
+    return;
+  }
+  const courseName = document.getElementById('courseName').value.trim() || 'curso';
+  const fecha = new Date().toISOString().split('T')[0];
+  const tipoArq = usaArquitectura ? 'ConArq' : 'SinArq';
+  const nombre = 'Checklist_' + courseName.replace(/[^a-z0-9]/gi, '_') + '_' + tipoArq + '_' + fecha + '.json';
+  descargarArchivo(JSON.stringify(datosEstructurados, null, 2), nombre, 'application/json');
 }
 
 function generarSpreadsheetML(datos) {
