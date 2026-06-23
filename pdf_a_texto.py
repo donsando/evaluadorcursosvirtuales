@@ -5,8 +5,10 @@ PDF → Texto
 Convierte un archivo PDF a texto plano limpio (.txt),
 optimizado como insumo para análisis con LLMs.
 
-Usa pdftotext (incluido con Homebrew/poppler). Sin dependencias adicionales.
-Requiere Python 3.8+ (incluido en macOS y Windows modernos).
+Usa pypdf (librería pura Python, sin dependencias nativas).
+Requiere Python 3.8+ y: pip install pypdf
+
+Uso: abrir este archivo con Python. Se desplegará un selector de archivo.
 """
 
 import platform
@@ -23,35 +25,16 @@ try:
 except ImportError:
     print(
         "Error: tkinter no está disponible.\n"
-        "En Linux instala: sudo apt-get install python3-tk"
+        "En Linux instala: sudo apt-get install python3-tk\n"
+        "En macOS/Windows debería estar incluido con Python."
     )
     sys.exit(1)
 
-
-# ══════════════════════════════════════════════════════════════════════════════
-#  DETECCIÓN DE pdftotext
-# ══════════════════════════════════════════════════════════════════════════════
-
-def _encontrar_pdftotext() -> str | None:
-    """Busca pdftotext en rutas conocidas y en el PATH del sistema."""
-    rutas_fijas = [
-        "/opt/homebrew/bin/pdftotext",   # Homebrew Apple Silicon
-        "/usr/local/bin/pdftotext",      # Homebrew Intel / Linux
-        "/usr/bin/pdftotext",            # Linux nativo
-    ]
-    for ruta in rutas_fijas:
-        if Path(ruta).exists():
-            return ruta
-    try:
-        res = subprocess.run(["which", "pdftotext"], capture_output=True, text=True)
-        if res.returncode == 0 and res.stdout.strip():
-            return res.stdout.strip()
-    except Exception:
-        pass
-    return None
-
-
-PDFTOTEXT = _encontrar_pdftotext()
+try:
+    from pypdf import PdfReader
+    PYPDF_OK = True
+except ImportError:
+    PYPDF_OK = False
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -62,23 +45,19 @@ PDFTOTEXT = _encontrar_pdftotext()
 _LIGADURAS = str.maketrans({
     "ﬀ": "ff",  "ﬁ": "fi",  "ﬂ": "fl",
     "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st",
-    "‘": "'",   "’": "'",   "“": '"',  "”": '"',
-    "–": "-",   "—": "--",  "…": "...",
-    "­": "",    # guion suave → eliminar
+    "‘": "'", "’": "'", "“": '"', "”": '"',
+    "–": "-", "—": "--", "…": "...",
+    "­": "",  # guion suave → eliminar
 })
 
-_RE_SOLO_NUMERO    = re.compile(r"^\s*\d{1,4}\s*$")     # líneas que son solo número de página
-_RE_GUION_LINEA    = re.compile(r"(\w)-\n(\w)")          # pala-\nbra → palabra
-_RE_ESPACIOS_MULTI = re.compile(r"[ \t]{2,}")            # múltiples espacios → uno
-_RE_BLANCOS_MULTI  = re.compile(r"\n{3,}")               # más de 2 líneas vacías → 2
+_RE_SOLO_NUMERO    = re.compile(r"^\s*\d{1,4}\s*$")
+_RE_GUION_LINEA    = re.compile(r"(\w)-\n(\w)")
+_RE_ESPACIOS_MULTI = re.compile(r"[ \t]{2,}")
+_RE_BLANCOS_MULTI  = re.compile(r"\n{3,}")
 
 
 def _detectar_repetitivos(paginas: list[str], umbral: float = 0.65) -> set[str]:
-    """
-    Detecta líneas que aparecen en más del umbral% de las páginas.
-    Estas suelen ser encabezados o pies de página del PDF.
-    Solo analiza las primeras y últimas 3 líneas de cada página.
-    """
+    """Detecta encabezados/pies de página que se repiten en la mayoría de páginas."""
     total = len(paginas)
     if total < 4:
         return set()
@@ -86,7 +65,6 @@ def _detectar_repetitivos(paginas: list[str], umbral: float = 0.65) -> set[str]:
     conteo: Counter = Counter()
     for pagina in paginas:
         lineas = pagina.strip().splitlines()
-        # Examinar solo el inicio y final de cada página
         candidatas = lineas[:3] + lineas[-3:] if len(lineas) >= 6 else lineas
         for linea in set(candidatas):
             limpia = linea.strip()
@@ -96,25 +74,22 @@ def _detectar_repetitivos(paginas: list[str], umbral: float = 0.65) -> set[str]:
     return {linea for linea, cnt in conteo.items() if cnt / total >= umbral}
 
 
-def limpiar_texto(texto_raw: str) -> str:
+def limpiar_texto(paginas: list[str]) -> str:
     """
-    Limpia el texto extraído por pdftotext aplicando en orden:
-      1. Separar páginas por form-feed (\x0c)
-      2. Detectar y eliminar headers/footers repetitivos
-      3. Eliminar líneas que son solo números de página
-      4. Recomponer palabras partidas con guión al final de línea
-      5. Normalizar ligaduras tipográficas
-      6. Colapsar múltiples espacios en uno
-      7. Reducir líneas en blanco excesivas (máx. 2 seguidas)
+    Recibe lista de textos por página y retorna texto limpio:
+      1. Detecta y elimina headers/footers repetitivos
+      2. Elimina líneas que son solo números de página
+      3. Recompone palabras partidas con guión al final de línea
+      4. Normaliza ligaduras tipográficas
+      5. Colapsa múltiples espacios
+      6. Reduce líneas en blanco excesivas (máx. 2 seguidas)
     """
-    # 1. Dividir por páginas (pdftotext inserta \x0c entre páginas)
-    paginas = texto_raw.split("\x0c")
-    paginas = [p for p in paginas if p.strip()]  # descartar páginas vacías
+    paginas = [p for p in paginas if p and p.strip()]
+    if not paginas:
+        return ""
 
-    # 2. Detectar repetitivos (headers/footers)
     repetitivos = _detectar_repetitivos(paginas)
 
-    # 3. Filtrar líneas en cada página
     partes: list[str] = []
     for pagina in paginas:
         lineas = pagina.splitlines()
@@ -126,19 +101,10 @@ def limpiar_texto(texto_raw: str) -> str:
         partes.append("\n".join(filtradas))
 
     texto = "\n\n".join(partes)
-
-    # 4. Recomponer palabras partidas (orga-\nnización → organización)
     texto = _RE_GUION_LINEA.sub(r"\1\2", texto)
-
-    # 5. Normalizar ligaduras y caracteres tipográficos
     texto = texto.translate(_LIGADURAS)
-
-    # 6. Colapsar múltiples espacios en uno
     texto = _RE_ESPACIOS_MULTI.sub(" ", texto)
-
-    # 7. Máximo 2 líneas en blanco consecutivas
     texto = _RE_BLANCOS_MULTI.sub("\n\n", texto)
-
     return texto.strip()
 
 
@@ -146,26 +112,9 @@ def limpiar_texto(texto_raw: str) -> str:
 #  CONVERSIÓN
 # ══════════════════════════════════════════════════════════════════════════════
 
-def contar_paginas_pdf(ruta_pdf: Path) -> int:
-    """Cuenta páginas del PDF usando pdfinfo (viene con poppler junto a pdftotext)."""
-    try:
-        pdfinfo = Path(PDFTOTEXT).parent / "pdfinfo"
-        if pdfinfo.exists():
-            res = subprocess.run(
-                [str(pdfinfo), str(ruta_pdf)],
-                capture_output=True, text=True,
-            )
-            for linea in res.stdout.splitlines():
-                if linea.startswith("Pages:"):
-                    return int(linea.split(":")[1].strip())
-    except Exception:
-        pass
-    return 0
-
-
 def convertir_pdf(ruta_pdf: str, ruta_salida: str, cb_progreso=None) -> dict:
     """
-    Convierte el PDF a texto limpio y guarda el resultado.
+    Convierte el PDF a texto limpio usando pypdf y guarda el resultado.
 
     Args:
         ruta_pdf:    Ruta al archivo .pdf de entrada.
@@ -175,10 +124,11 @@ def convertir_pdf(ruta_pdf: str, ruta_salida: str, cb_progreso=None) -> dict:
     Returns:
         Diccionario con estadísticas de la conversión.
     """
-    if not PDFTOTEXT:
+    if not PYPDF_OK:
         raise RuntimeError(
-            "pdftotext no está disponible en este sistema.\n"
-            "Instálalo con:  brew install poppler\n"
+            "pypdf no está instalado.\n"
+            "Instálalo ejecutando en la terminal:\n\n"
+            "    pip install pypdf\n\n"
             "Luego vuelve a abrir este programa."
         )
 
@@ -186,24 +136,31 @@ def convertir_pdf(ruta_pdf: str, ruta_salida: str, cb_progreso=None) -> dict:
     ruta_salida = Path(ruta_salida)
 
     if cb_progreso:
-        cb_progreso("Extrayendo texto del PDF…", 15)
+        cb_progreso("Abriendo PDF…", 10)
 
-    # Llamar a pdftotext: -enc UTF-8, salida a stdout (-)
-    # No usamos -nopgbrk para conservar \x0c y poder detectar páginas
-    resultado = subprocess.run(
-        [PDFTOTEXT, "-enc", "UTF-8", str(ruta_pdf), "-"],
-        capture_output=True,
-    )
+    reader = PdfReader(str(ruta_pdf))
+    n_paginas = len(reader.pages)
 
-    if resultado.returncode != 0:
-        detalle = resultado.stderr.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(
-            f"pdftotext falló (código {resultado.returncode}).\n{detalle}"
-        )
+    if n_paginas == 0:
+        raise RuntimeError("El PDF no contiene páginas reconocibles.")
 
-    texto_raw = resultado.stdout.decode("utf-8", errors="replace")
+    if cb_progreso:
+        cb_progreso(f"Extrayendo texto ({n_paginas} páginas)…", 20)
 
-    if not texto_raw.strip():
+    paginas: list[str] = []
+    for i, page in enumerate(reader.pages):
+        try:
+            texto_pag = page.extract_text() or ""
+        except Exception:
+            texto_pag = ""
+        paginas.append(texto_pag)
+
+        if cb_progreso and n_paginas > 1:
+            pct = 20 + int((i + 1) / n_paginas * 55)
+            cb_progreso(f"Página {i + 1} / {n_paginas}…", pct)
+
+    texto_total = "".join(paginas).strip()
+    if not texto_total:
         raise RuntimeError(
             "No se encontró texto extraíble en el PDF.\n"
             "El archivo puede ser un PDF escaneado (solo imágenes).\n"
@@ -211,12 +168,12 @@ def convertir_pdf(ruta_pdf: str, ruta_salida: str, cb_progreso=None) -> dict:
         )
 
     if cb_progreso:
-        cb_progreso("Limpiando artefactos del PDF…", 55)
+        cb_progreso("Limpiando artefactos del PDF…", 78)
 
-    texto_limpio = limpiar_texto(texto_raw)
+    texto_limpio = limpiar_texto(paginas)
 
     if cb_progreso:
-        cb_progreso("Guardando archivo de texto…", 88)
+        cb_progreso("Guardando archivo de texto…", 92)
 
     ruta_salida.parent.mkdir(parents=True, exist_ok=True)
     ruta_salida.write_text(texto_limpio, encoding="utf-8")
@@ -224,11 +181,9 @@ def convertir_pdf(ruta_pdf: str, ruta_salida: str, cb_progreso=None) -> dict:
     if cb_progreso:
         cb_progreso("Listo.", 100)
 
-    # Estadísticas
-    n_paginas    = texto_raw.count("\x0c") + 1
     peso_orig_kb = ruta_pdf.stat().st_size / 1024
     peso_out_kb  = ruta_salida.stat().st_size / 1024
-    reduccion    = round((1 - peso_out_kb / peso_orig_kb) * 100)
+    reduccion    = round((1 - peso_out_kb / max(peso_orig_kb, 1)) * 100)
 
     return {
         "archivo_origen":   ruta_pdf.name,
@@ -276,15 +231,14 @@ class App(tk.Tk):
         self._construir_ui()
         self._centrar(520, 400)
 
-        if not PDFTOTEXT:
-            self.after(200, self._advertir_sin_herramienta)
+        if not PYPDF_OK:
+            self.after(200, self._advertir_sin_pypdf)
         else:
             self.after(150, self._seleccionar_pdf)
 
     # ── Layout ────────────────────────────────────────────────────────────────
 
     def _construir_ui(self):
-        # Encabezado
         enc = tk.Frame(self, bg=COLOR_AZUL, pady=18)
         enc.pack(fill="x")
 
@@ -294,14 +248,8 @@ class App(tk.Tk):
         tk.Label(fila_titulo, text="📄  PDF → Texto",
                  font=FUENTE_TITULO, fg="white", bg=COLOR_AZUL).pack(side="left")
 
-        # Chip que indica el motor en uso
-        if PDFTOTEXT:
-            chip_txt   = "  [pdftotext]"
-            chip_color = "#a8d5a2"
-        else:
-            chip_txt   = "  [sin herramienta]"
-            chip_color = "#ffaaaa"
-
+        chip_txt   = "  [pypdf]" if PYPDF_OK else "  [pypdf no instalado]"
+        chip_color = "#a8d5a2"   if PYPDF_OK else "#ffaaaa"
         tk.Label(fila_titulo, text=chip_txt,
                  font=FUENTE_CHIP, fg=chip_color, bg=COLOR_AZUL).pack(side="left", padx=(6, 0))
 
@@ -309,7 +257,6 @@ class App(tk.Tk):
                  text="Convierte PDFs a texto plano optimizado para LLMs",
                  font=FUENTE_SUB, fg="#c5d8ff", bg=COLOR_AZUL).pack(pady=(2, 0))
 
-        # Cuerpo
         cuerpo = tk.Frame(self, bg=COLOR_FONDO, padx=28, pady=22)
         cuerpo.pack(fill="both", expand=True)
 
@@ -327,7 +274,6 @@ class App(tk.Tk):
 
         tk.Frame(cuerpo, height=1, bg="#dadce0").pack(fill="x", pady=(14, 0))
 
-        # Barra de progreso
         self._pct = tk.DoubleVar(value=0)
         ttk.Progressbar(cuerpo, variable=self._pct, maximum=100).pack(fill="x", pady=(14, 4))
 
@@ -337,7 +283,6 @@ class App(tk.Tk):
         )
         self._lbl_status.pack(fill="x")
 
-        # Botón principal
         self._btn = tk.Button(
             cuerpo,
             text="Convertir a texto",
@@ -351,7 +296,6 @@ class App(tk.Tk):
         self._btn.pack(pady=(14, 0))
 
     def _fila(self, padre, etiqueta, placeholder, texto_btn, accion, attr):
-        """Crea una fila con etiqueta, campo de ruta y botón de selección."""
         tk.Label(padre, text=etiqueta, font=FUENTE_LABEL,
                  fg=COLOR_TEXTO, bg=COLOR_FONDO, anchor="w").pack(fill="x")
 
@@ -387,7 +331,6 @@ class App(tk.Tk):
         self._ruta_pdf = ruta
         self.lbl_pdf.config(text=self._truncar(Path(ruta).name, 52), fg=COLOR_TEXTO)
 
-        # Ruta de salida por defecto: misma carpeta, mismo nombre, extensión .txt
         auto = str(Path(ruta).parent / (Path(ruta).stem + ".txt"))
         self._ruta_salida = auto
         self.lbl_salida.config(text=self._truncar(auto, 52), fg="#444")
@@ -454,12 +397,12 @@ class App(tk.Tk):
         self._lbl_status.config(text="❌  Error en la conversión", fg=COLOR_ROJO)
         messagebox.showerror("Error", f"Ocurrió un problema:\n\n{msg}")
 
-    def _advertir_sin_herramienta(self):
+    def _advertir_sin_pypdf(self):
         messagebox.showwarning(
-            "Herramienta no encontrada",
-            "No se encontró pdftotext en este sistema.\n\n"
-            "Instálalo con:\n"
-            "    brew install poppler\n\n"
+            "Dependencia faltante",
+            "pypdf no está instalado.\n\n"
+            "Abre una terminal (cmd o PowerShell) y ejecuta:\n\n"
+            "    pip install pypdf\n\n"
             "Luego vuelve a abrir este programa.",
         )
 
