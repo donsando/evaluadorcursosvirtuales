@@ -508,21 +508,18 @@ function estimarTokensArchivo(file) {
 }
 
 function estimarTokensTotal() {
-  // Prompts estáticos (diagnóstico + reporte)
-  const tokensPromptDiag = Math.ceil(PROMPT_DIAGNOSTICO.length / 3.5);
-  const tokensPromptRep = Math.ceil(PROMPT_REPORTE.length / 3.5);
-  // Archivos (entran en la primera llamada)
+  // Prompt único (diagnóstico + reporte en una sola llamada)
+  const tokensPrompt = Math.ceil(PROMPT_DIAGNOSTICO.length / 3.5);
+  // Archivos
   const tokensArchivos = estimarTokensArchivo(archivoCurso)
     + estimarTokensArchivo(archivoGenially)
     + estimarTokensArchivo(archivoArq);
-  // Salida estimada por llamada (max_tokens = 32.000, típico 10K-20K)
-  const tokensSalida = 15000 * 2;
-  // El diagnóstico se reinyecta como entrada en la segunda llamada
-  const tokensReinyeccion = 6000;
+  // Salida estimada: reporte Markdown (~2000 tokens) + JSON checklist (~20K tokens)
+  const tokensSalida = 25000;
   return {
-    entrada: tokensPromptDiag + tokensPromptRep + tokensArchivos + tokensReinyeccion,
+    entrada: tokensPrompt + tokensArchivos,
     salida: tokensSalida,
-    total: tokensPromptDiag + tokensPromptRep + tokensArchivos + tokensReinyeccion + tokensSalida
+    total: tokensPrompt + tokensArchivos + tokensSalida
   };
 }
 
@@ -1973,17 +1970,16 @@ INSTRUCCIONES:
 
 2. Analiza el contenido del curso y evalúa CADA ítem de la lista de chequeo pedagógica provista a continuación.
 
-3. Para cada ítem usa uno de estos estados:
-   ✅ CUMPLE — el elemento está presente y es adecuado
-   ⚠️ PARCIAL — existe pero es incompleto o débil
-   ❌ AUSENTE — no se encontró evidencia en el curso
-   🔕 NO_APLICA — marcado porque el ítem solo aplica a cursos de 4 módulos y este curso tiene menos créditos, según las instrucciones anteriores
+3. Para cada ítem usa EXACTAMENTE uno de estos tres estados (sin variantes):
+   CUMPLE — el elemento está presente y es adecuado
+   NO CUMPLE — no se encontró evidencia suficiente o el elemento es inadecuado
+   NO APLICA — el ítem no aplica a este curso según las instrucciones de créditos
 
-4. Cuando el estado sea ⚠️ o ❌, añade una observación breve (1-2 líneas) con evidencia textual o señalando exactamente qué falta.
-
-5. Para CADA ítem del checklist, además del estado, genera:
-   - **evidencia_encontrada**: qué encontraste en el curso relacionado con ese ítem (1-2 líneas). Para NO_APLICA, escribe "No aplica para curso de N créditos."
-   - **recomendacion_pedagogo**: recomendación específica dirigida al equipo de pedagogía (no al autor). Para CUMPLE y NO_APLICA puede ser vacío o "—".
+4. Para CADA ítem del checklist, además del estado, genera:
+   - **evidencia_encontrada**: qué encontraste en el curso relacionado con ese ítem (1-2 líneas). Para NO APLICA, escribe "No aplica para curso de N créditos."
+   - **recomendacion_pedagogo**: recomendación específica dirigida al equipo de pedagogía (no al autor). Para CUMPLE y NO APLICA puede ser vacío o "—".
+   - **alineacion_modelo_ean**: si el elemento evaluado está alineado con el modelo pedagógico EAN (Sí / No / No aplica), con breve justificación (1 línea).
+   - **cumplimiento_guia_evaluacion**: si la evaluación del ítem cumple la guía institucional de evaluación (Sí / No / No aplica), con breve justificación (1 línea).
 
 6. **CRITERIOS ADICIONALES de evaluación** (aplicar junto con la lista de chequeo):
    - Cada recurso/actividad cumple la regla de oro: tiene objetivo verificable Y mecanismo de verificación
@@ -2003,16 +1999,60 @@ Cada ítem tiene un **código estable** del formato \`F{fase}.C{componente}.I{í
 
 ---
 
-FORMATO DE SALIDA: Tu respuesta debe ser ÚNICAMENTE el bloque JSON delimitado con \`\`\`json ... \`\`\`. No incluyas texto ni análisis fuera del JSON.
+FORMATO DE SALIDA: Tu respuesta debe contener DOS partes en este orden exacto:
+1. Un reporte en Markdown para el autor del curso (ver estructura más adelante).
+2. Inmediatamente después, el bloque JSON delimitado con \`\`\`json ... \`\`\`.
 
-BLOQUE JSON OBLIGATORIO (responde solo esto):
+---
+
+ESTRUCTURA DEL REPORTE PARA EL AUTOR (primera parte de tu respuesta):
+
+El autor es experto en su disciplina, no en diseño instruccional.
+
+- Extensión máxima: 3-4 páginas (~1200 palabras). Si hay muchos problemas, agrupa los que comparten solución o prioriza los de mayor impacto.
+- Sin emojis. Sin separadores decorativos (---, ***). Sin negritas para énfasis estético — solo para encabezados de sección.
+- Trabaja únicamente los ítems NO CUMPLE. Los CUMPLE y NO APLICA no aparecen en el reporte.
+- Cada problema: máximo 3-4 líneas — qué falta, dónde exactamente, cómo resolverlo. Sin explicaciones del modelo EAN (el autor ya lo conoce).
+- Toda propuesta de mejora debe ser inductiva: parte de un caso o situación real del contexto disciplinar, no de una definición o teoría.
+- Respeta las reglas firmes: sin entregables parciales, sin coevaluación calificada, toda evaluación con retroalimentación automática (salvo la final), formatos variados y tres niveles de dificultad.
+- Tono colaborativo y directo. Primera persona plural ("Te proponemos", "Recomendamos").
+
+Usa exactamente esta estructura:
+
+# Reporte pedagógico — {{CURSO}}
+Autor: {{AUTOR}} | Programa: {{PROGRAMA}} | Fecha: [fecha]
+
+## Fortalezas
+(2-3 líneas máximo)
+
+## Elementos a completar
+
+### Conexión inicial
+(ítems NO CUMPLE de F1, una propuesta concreta por ítem o grupo de ítems relacionados)
+
+### Módulos
+(ítems NO CUMPLE de F2; si un problema se repite en varios módulos, trata el patrón una sola vez e indica en qué módulos aplica)
+
+### Cierre
+(ítems NO CUMPLE de F3/F4)
+
+## Tabla de prioridades
+| Elemento | Fase | Prioridad | Responsable |
+|---|---|---|---|
+(máximo 15 filas, ordenadas por prioridad Alta > Media > Baja; Responsable: Autor o Autor+Pedagogo)
+
+## Próximos pasos
+(3 puntos máximo, ordenados por impacto, con estimación de esfuerzo: bajo/medio/alto)
+
+---
+
+BLOQUE JSON OBLIGATORIO (segunda parte de tu respuesta, inmediatamente después del reporte):
 
 \`\`\`json
 {
   "resumen": {
     "cumple": <int>,
-    "parcial": <int>,
-    "ausente": <int>,
+    "no_cumple": <int>,
     "no_aplica": <int>,
     "total_evaluados": <int>
   },
@@ -2023,9 +2063,11 @@ BLOQUE JSON OBLIGATORIO (responde solo esto):
       "componente": "Inicio de la unidad de estudio",
       "item": "Contiene un párrafo de bienvenida.",
       "responsable_institucional": "Pedagogía",
-      "estado": "CUMPLE|PARCIAL|AUSENTE|NO_APLICA",
+      "estado": "CUMPLE|NO CUMPLE|NO APLICA",
       "evidencia_encontrada": "...",
-      "recomendacion_pedagogo": "..."
+      "recomendacion_pedagogo": "...",
+      "alineacion_modelo_ean": "...",
+      "cumplimiento_guia_evaluacion": "..."
     }
   ]
 }
@@ -2033,58 +2075,13 @@ BLOQUE JSON OBLIGATORIO (responde solo esto):
 
 REGLAS DEL BLOQUE JSON:
 - El array \`checklist\` debe contener TODOS los ítems del checklist, con su estado evaluado, en el orden de los códigos.
-- Cada ítem debe incluir \`evidencia_encontrada\` y \`recomendacion_pedagogo\`.
-- Los ítems de módulo 4 (F2.C12 y F2.C13) marcados NO_APLICA deben tener estado "NO_APLICA".
-- No emitas NINGÚN texto fuera del bloque \`\`\`json ... \`\`\`. Empieza directamente con \`\`\`json.
+- Los únicos valores válidos para \`estado\` son: "CUMPLE", "NO CUMPLE", "NO APLICA". No uses PARCIAL, AUSENTE ni ninguna otra variante.
+- Cada ítem debe incluir \`evidencia_encontrada\`, \`recomendacion_pedagogo\`, \`alineacion_modelo_ean\` y \`cumplimiento_guia_evaluacion\`.
+- Los ítems de módulo 4 (F2.C12 y F2.C13) marcados NO APLICA deben tener estado "NO APLICA".
+- No emitas NINGÚN texto después del bloque \`\`\`json ... \`\`\`. El JSON es el cierre de tu respuesta.
 `;
 
 
-const PROMPT_REPORTE = `Convierte el siguiente diagnóstico pedagógico en un reporte conciso para el autor del curso. El autor es experto en su disciplina, no en diseño instruccional.
-
-DIAGNÓSTICO:
-{{DIAGNOSTICO}}
-
-DATOS:
-- Curso: {{CURSO}}
-- Autor: {{AUTOR}}
-- Programa: {{PROGRAMA}}
-
-REGLAS (obligatorias):
-- Extensión máxima: 3-4 páginas (~1200 palabras). Si hay muchos problemas, agrupa los que comparten solución o prioriza los de mayor impacto.
-- Sin emojis. Sin separadores decorativos (---, ***). Sin negritas para énfasis estético — solo para encabezados de sección.
-- Trabaja únicamente los ítems PARCIAL y AUSENTE. Los CUMPLE no aparecen.
-- Cada problema: máximo 3-4 líneas — qué falta, dónde exactamente, cómo resolverlo. Sin explicaciones del modelo EAN (el autor ya lo conoce).
-- Toda propuesta de mejora debe ser inductiva: parte de un caso o situación real del contexto disciplinar, no de una definición o teoría.
-- Respeta las reglas firmes: sin entregables parciales, sin coevaluación calificada, toda evaluación con retroalimentación automática (salvo la final), formatos variados y tres niveles de dificultad.
-- Tono colaborativo y directo. Primera persona plural ("Te proponemos", "Recomendamos").
-
-ESTRUCTURA (exactamente esta, sin secciones adicionales):
-
-# Reporte pedagógico — [Nombre del curso]
-Autor: [Nombre] | Programa: [Programa] | Fecha: [fecha]
-
-## Fortalezas
-(2-3 líneas máximo)
-
-## Elementos a completar
-
-### Conexión inicial
-(ítems PARCIAL/AUSENTE de F1, una propuesta concreta por ítem o grupo de ítems relacionados)
-
-### Módulos
-(ítems PARCIAL/AUSENTE de F2; si un problema se repite en varios módulos, trata el patrón una sola vez e indica en qué módulos aplica)
-
-### Cierre
-(ítems PARCIAL/AUSENTE de F3/F4)
-
-## Tabla de prioridades
-| Elemento | Fase | Prioridad | Responsable |
-|---|---|---|---|
-(máximo 15 filas, ordenadas por prioridad Alta > Media > Baja; Responsable: Autor o Autor+Pedagogo)
-
-## Próximos pasos
-(3 puntos máximo, ordenados por impacto, con estimación de esfuerzo: bajo/medio/alto)
-`;
 
 // ============================================================
 // FLUJO PRINCIPAL
@@ -2187,8 +2184,8 @@ function limpiarBloqueJson(texto) {
   return texto.replace(/```json\s*[\s\S]*?\s*```/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// Combina el JSON del diagnóstico con metadata
-function combinarJsonEstructurado(textoDiag, textoRep, metadata, logFn) {
+// Extrae el JSON del checklist de la respuesta y lo combina con metadata
+function combinarJsonEstructurado(textoDiag, _textoRep, metadata, logFn) {
   const jsonDiag = extraerBloqueJson(textoDiag, logFn) || {};
   if (Object.keys(jsonDiag).length === 0) return null;
   return {
@@ -2272,6 +2269,7 @@ async function iniciarDiagnostico() {
     log('Archivos listos. Enviando al modelo ' + modelName + '...');
 
     setStep(2, 'active', 'Analizando con IA...');
+    setStep(3, 'active', 'Generando reporte para el autor...');
     const creditos = parseInt(courseCredits) || 0;
     const activeChecklist = usaArquitectura ? CHECKLIST_CON_ARQ : CHECKLIST_SIN_ARQ;
     // IDs de módulo 4 (solo aplican a cursos de 4 créditos)
@@ -2289,34 +2287,37 @@ async function iniciarDiagnostico() {
       checklistText += '- `' + it.id + '` [' + (it.responsable || '') + '] ' + it.item + nota + '\n';
     }
     const creditosNota = (creditos > 0 && creditos < 4)
-      ? 'IMPORTANTE: Este curso tiene ' + creditos + ' crédito(s), por tanto tiene ' + creditos + ' módulo(s). Los ítems de módulo 4 (F2.C12.* y F2.C13.*) deben marcarse como NO_APLICA.'
+      ? 'IMPORTANTE: Este curso tiene ' + creditos + ' crédito(s), por tanto tiene ' + creditos + ' módulo(s). Los ítems de módulo 4 (F2.C12.* y F2.C13.*) deben marcarse como NO APLICA.'
       : (creditos === 4 ? 'El curso tiene 4 créditos/módulos. Todos los ítems aplican.' : 'No se especificaron créditos; evalúa todos los ítems según el contenido encontrado.');
     const tipoChecklist = usaArquitectura ? 'CON arquitectura pedagógica' : 'SIN arquitectura pedagógica';
     const promptDiag = PROMPT_DIAGNOSTICO
         .replace('{{CHECKLIST}}', checklistText)
         .replace('{{CREDITOS}}', courseCredits || 'no especificado')
         .replace('{{CREDITOS_NOTA}}', creditosNota)
+        .replace(/\{\{CURSO\}\}/g, courseName)
+        .replace(/\{\{AUTOR\}\}/g, authorName)
+        .replace(/\{\{PROGRAMA\}\}/g, programName)
       + '\n\nDATOS DEL CURSO:\n- Nombre: ' + courseName + '\n- Autor: ' + authorName + '\n- Programa: ' + programName + '\n- Créditos: ' + (courseCredits || 'no especificado') + '\n- Lista de chequeo utilizada: ' + tipoChecklist
       + (datosGenially ? '\n\nNOTA: El archivo "' + datosGenially.nombre + '" contiene las presentaciones Genially que acompañan al curso (típicamente: Ruta de aprendizaje, OVAs, recursos visuales).' : '');
     const r1 = await llamarApi(chatUrl, apiKey, modelName, format, promptDiag, datosCurso, datosGenially, datosArq);
-    diagnosticoTexto = r1.text;
-    setStep(2, 'done', 'Diagnóstico completo');
-    log('Diagnóstico recibido (' + diagnosticoTexto.length + ' caracteres' + (r1.usage ? ', ' + r1.usage.input.toLocaleString('es') + ' tokens entrada / ' + r1.usage.output.toLocaleString('es') + ' salida' : '') + ')');
-
-    setStep(3, 'active', 'Generando reporte para el autor...');
-    const promptRep = PROMPT_REPORTE
-      .replace('{{DIAGNOSTICO}}', diagnosticoTexto)
-      .replace('{{CURSO}}', courseName)
-      .replace('{{AUTOR}}', authorName)
-      .replace('{{PROGRAMA}}', programName);
-    const r2 = await llamarApi(chatUrl, apiKey, modelName, format, promptRep);
-    reporteTexto = r2.text;
+    const respuestaCompleta = r1.text;
+    setStep(2, 'done', 'Análisis completo');
     setStep(3, 'done', 'Reporte generado');
-    log('Reporte listo (' + reporteTexto.length + ' caracteres' + (r2.usage ? ', ' + r2.usage.input.toLocaleString('es') + ' tokens entrada / ' + r2.usage.output.toLocaleString('es') + ' salida' : '') + ')');
+    log('Respuesta recibida (' + respuestaCompleta.length + ' caracteres' + (r1.usage ? ', ' + r1.usage.input.toLocaleString('es') + ' tokens entrada / ' + r1.usage.output.toLocaleString('es') + ' salida' : '') + ')');
 
-    // Extraer y combinar los JSON estructurados de ambas llamadas
+    // Separar el reporte (Markdown) del bloque JSON
+    const jsonBlockStart = respuestaCompleta.indexOf('```json');
+    if (jsonBlockStart !== -1) {
+      reporteTexto = respuestaCompleta.slice(0, jsonBlockStart).trim();
+      diagnosticoTexto = respuestaCompleta.slice(jsonBlockStart);
+    } else {
+      reporteTexto = limpiarBloqueJson(respuestaCompleta);
+      diagnosticoTexto = respuestaCompleta;
+    }
+
+    // Extraer datos del checklist de la respuesta combinada
     log('Extrayendo datos del checklist...');
-    datosEstructurados = combinarJsonEstructurado(diagnosticoTexto, reporteTexto, {
+    datosEstructurados = combinarJsonEstructurado(diagnosticoTexto, '', {
       curso: courseName,
       autor: authorName,
       programa: programName,
@@ -2325,11 +2326,11 @@ async function iniciarDiagnostico() {
       fecha: new Date().toISOString(),
       modelo_ia: modelName,
       tokens: {
-        entrada: (r1.usage?.input || 0) + (r2.usage?.input || 0),
-        salida: (r1.usage?.output || 0) + (r2.usage?.output || 0),
-        total: (r1.usage?.input || 0) + (r2.usage?.input || 0) + (r1.usage?.output || 0) + (r2.usage?.output || 0)
+        entrada: r1.usage?.input || 0,
+        salida: r1.usage?.output || 0,
+        total: (r1.usage?.input || 0) + (r1.usage?.output || 0)
       },
-      truncado: !!(r1.truncado || r2.truncado)
+      truncado: !!r1.truncado
     }, log);
     if (datosEstructurados) {
       log('✓ Checklist procesado: ' + (datosEstructurados.checklist?.length || 0) + ' ítems');
@@ -2337,17 +2338,7 @@ async function iniciarDiagnostico() {
       log('✕ No se pudieron extraer los datos del checklist. Ver mensajes anteriores para detalles.');
     }
 
-    // Limpiar los bloques JSON del texto visible
-    diagnosticoTexto = limpiarBloqueJson(diagnosticoTexto);
-    reporteTexto = limpiarBloqueJson(reporteTexto);
-
-    // Acumular uso de tokens de ambas llamadas
-    const usageTotal = {
-      input: (r1.usage?.input || 0) + (r2.usage?.input || 0),
-      output: (r1.usage?.output || 0) + (r2.usage?.output || 0),
-      reportado: !!(r1.usage && r2.usage)
-    };
-    mostrarResultados(usageTotal);
+    mostrarResultados(r1.usage ? { input: r1.usage.input, output: r1.usage.output, reportado: true } : { input: 0, output: 0, reportado: false });
   } catch (err) {
     console.error(err);
     mostrarError('Error: ' + err.message);
@@ -2495,16 +2486,14 @@ function mostrarResultados(usage) {
   // Checklist tab: show download button
   const checklistItems = datosEstructurados && datosEstructurados.checklist && datosEstructurados.checklist.length > 0;
   const cumple = datosEstructurados && datosEstructurados.resumen ? datosEstructurados.resumen.cumple : 0;
-  const parcial = datosEstructurados && datosEstructurados.resumen ? datosEstructurados.resumen.parcial : 0;
-  const ausente = datosEstructurados && datosEstructurados.resumen ? datosEstructurados.resumen.ausente : 0;
+  const noCumple = datosEstructurados && datosEstructurados.resumen ? (datosEstructurados.resumen.no_cumple || 0) : 0;
   const noAplica = datosEstructurados && datosEstructurados.resumen ? (datosEstructurados.resumen.no_aplica || 0) : 0;
   document.getElementById('tecnicoArea').innerHTML = checklistItems
     ? '<div style="padding:16px; background:#F0FDF4; border-radius:8px; margin-bottom:8px; font-size:13px;">' +
       '<strong>Checklist diligenciado</strong> — ' + (datosEstructurados.checklist.length) + ' ítems · ' +
-      '<span style="color:#15803D;">✓ ' + cumple + ' cumple</span> · ' +
-      '<span style="color:#92400E;">⚠ ' + parcial + ' parcial</span> · ' +
-      '<span style="color:#B91C1C;">✕ ' + ausente + ' ausente</span>' +
-      (noAplica > 0 ? ' · <span style="color:#888;">— ' + noAplica + ' no aplica</span>' : '') +
+      '<span style="color:#15803D;">✓ ' + cumple + ' CUMPLE</span> · ' +
+      '<span style="color:#B91C1C;">✕ ' + noCumple + ' NO CUMPLE</span>' +
+      (noAplica > 0 ? ' · <span style="color:#888;">— ' + noAplica + ' NO APLICA</span>' : '') +
       '</div>' +
       '<div style="padding:12px; font-size:13px; color:#555;">Descarga el TSV para abrir en Google Sheets, o el JSON para procesamiento adicional.</div>'
     : '<div style="padding:16px; background:#FEF2F2; border-radius:8px; color:#B91C1C;">' +
@@ -2609,7 +2598,7 @@ function descargarTSV() {
     alert('No hay datos del checklist para descargar.');
     return;
   }
-  const headers = ['ID', 'FASE', 'COMPONENTE', 'ÍTEM', 'RESPONSABLE', 'ESTADO', 'EVIDENCIA ENCONTRADA', 'RECOMENDACIÓN PEDAGOGO'];
+  const headers = ['ID', 'FASE', 'COMPONENTE', 'ÍTEM', 'RESPONSABLE', 'ESTADO', 'EVIDENCIA ENCONTRADA', 'RECOMENDACIÓN PEDAGOGO', 'ALINEACIÓN MODELO EAN', 'CUMPLIMIENTO GUÍA EVALUACIÓN'];
   const rows = [headers.join('\t')];
   for (const it of datosEstructurados.checklist) {
     const clean = s => (s || '').replace(/\t/g, ' ').replace(/\r?\n/g, ' ');
@@ -2621,7 +2610,9 @@ function descargarTSV() {
       clean(it.responsable_institucional),
       clean(it.estado),
       clean(it.evidencia_encontrada),
-      clean(it.recomendacion_pedagogo)
+      clean(it.recomendacion_pedagogo),
+      clean(it.alineacion_modelo_ean),
+      clean(it.cumplimiento_guia_evaluacion)
     ].join('\t'));
   }
   const courseName = document.getElementById('courseName').value.trim() || 'curso';
@@ -2635,7 +2626,9 @@ function descargarRespuestaCruda() {
   const courseName = document.getElementById('courseName').value.trim() || 'curso';
   const fecha = new Date().toISOString().split('T')[0];
   const nombre = 'RespuestaCruda_' + courseName.replace(/[^a-z0-9]/gi, '_') + '_' + fecha + '.txt';
-  descargarArchivo(diagnosticoTexto, nombre, 'text/plain');
+  // La respuesta cruda incluye el reporte y el JSON
+  const contenido = reporteTexto + (diagnosticoTexto ? '\n\n' + diagnosticoTexto : '');
+  descargarArchivo(contenido, nombre, 'text/plain');
 }
 
 function descargarChecklistJson() {
