@@ -226,16 +226,7 @@
     <div class="help" style="margin-top: 12px;" id="fileHelp">Formato recomendado para el curso: <strong>.imscc</strong> (exportación de Canvas: Configuración → Exportar contenido del curso). Incluye páginas, evaluaciones con preguntas/respuestas y foros. Para arquitecturas en Word (.docx), exporta primero a PDF.</div>
   </div>
 
-  <div class="card">
-    <div class="card-title">Inventario de problemas conocidos <span style="font-size:12px;font-weight:normal;color:#888;">(opcional pero recomendado)</span></div>
-    <div style="font-size:13px; color:#555; line-height:1.6; margin-bottom:10px;">
-      Pega aquí la lista maestra de problemas conocidos del equipo de pedagogía (formato: <strong>código → tab → título</strong>, una entrada por línea). El modelo intentará matchear los problemas detectados contra este inventario para usar títulos estables, o propondrá nuevos cuando no haya match. Esto permite comparar problemas recurrentes entre cursos. Edítalo libremente o pega versiones más nuevas desde tu Sheet maestro.
-    </div>
-    <textarea id="inventarioProblemas" rows="8" style="width:100%; box-sizing:border-box; font-family:'SF Mono', Monaco, 'Cascadia Code', monospace; font-size:12px; padding:10px; border:1px solid #D5D5D2; border-radius:6px; resize:vertical;" placeholder="F1.C2.I1&#9;RAU no se enuncia explícitamente en el video de contexto&#10;F2.C1.I9&#9;Sin AMI diferenciada en módulos&#10;..."></textarea>
-    <div style="font-size:11px; color:#888; margin-top:6px;">
-      <strong>18 entradas precargadas</strong> del diagnóstico real de Gestión del Talento Humano. Reemplázalas por el contenido actualizado del Sheet maestro cuando se requiera.
-    </div>
-  </div>
+
 
   <div class="card">
     <div class="card-title">Opciones del diagnóstico</div>
@@ -294,7 +285,6 @@
     <div class="tabs">
       <button class="tab active" onclick="cambiarTab(event, 'Reporte')">Reporte para el autor</button>
       <button class="tab" onclick="cambiarTab(event, 'Tecnico')">Lista de chequeo</button>
-      <button class="tab" onclick="cambiarTab(event, 'Datos')">Datos estructurados</button>
     </div>
     <div class="tab-content active" id="tabReporte">
       <div class="report-area" id="reporteArea"></div>
@@ -312,16 +302,7 @@
         <button class="btn btn-primary" onclick="descargarListaChequeo()">⬇ Descargar lista de chequeo (.xls)</button>
       </div>
     </div>
-    <div class="tab-content" id="tabDatos">
-      <div id="datosArea">
-        <div style="padding:24px; text-align:center; color:#888;">Los datos estructurados se mostrarán aquí después del diagnóstico.</div>
-      </div>
-      <div class="action-row" id="datosAcciones" style="display:none;">
-        <button class="btn btn-primary" onclick="descargarJson()">⬇ Descargar JSON</button>
-        <button class="btn btn-primary" onclick="descargarCSV()">⬇ Descargar CSV</button>
-        <button class="btn btn-secondary" onclick="nuevoDiagnostico()">+ Nuevo diagnóstico</button>
-      </div>
-    </div>
+
   </div>
 
 </div>
@@ -492,34 +473,7 @@ let archivoCurso = null;
 let archivoGenially = null;
 let archivoArq = null;
 
-// ============================================================
-// INVENTARIO SEMILLA DE PROBLEMAS CONOCIDOS
-// Derivado del diagnóstico real de "Gestión del Talento Humano para Ingeniería"
-// Formato: CODIGO\tTITULO (una entrada por línea)
-// ============================================================
-const INVENTARIO_SEMILLA = [
-  'F1.C2.I1\tRAU no se enuncia explícitamente en el video de contexto',
-  'F1.C2.I3\tEl video no describe cómo el curso fortalece el perfil profesional del programa',
-  'F1.C2.I4\tEl curso no se articula con el journey formativo ni el ecosistema institucional',
-  'F1.C3.I3\tLa ruta de aprendizaje no anticipa el proyecto/trabajo final desde el inicio',
-  'F1.C4.I1\tDiagnóstico de aprendizaje sin instrucciones visibles ni configuración verificable',
-  'F1.C5.I1\tDiagnóstico de identidad sin instrucciones visibles ni diseño visual diferenciado',
-  'F2.C1.I5\tRecursos descargables (Excel, etc.) operan fuera de la plataforma sin verificación institucional',
-  'F2.C1.I6\tLos módulos no anticipan explícitamente su aporte al proyecto/trabajo final',
-  'F2.C1.I7\tRecursos de profundización con rigor académico insuficiente para el nivel del programa',
-  'F2.C1.I8\tTiempo estimado por módulo sobredimensionado y sin desglose por recurso',
-  'F2.C1.I9\tSin Actividad de Monitoreo de Identidad (AMI) diferenciada en los módulos',
-  'F2.C1.I11\tEnfoque deductivo predomina sobre el inductivo en las actividades del módulo',
-  'F2.C1.I14\tFaltan recursos de profundización para algunos ejes temáticos',
-  'F3.C1.I5\tEvaluaciones de módulo con preguntas vulnerables a consulta rápida en internet o IA',
-  'F3.C1.I6\tFaltan preguntas de nivel difícil (inferencia y transferencia) en los bancos',
-  'F5.C1.I1\tEl cierre no articula explícitamente el journey del estudiante ni el ecosistema',
-  'F5.C2.I8\tRúbrica del proyecto final con descriptores vagos en niveles intermedios',
-  'F5.C4.I1\tPrueba de identidad de cierre listada sin contenido suficiente verificable'
-].join('\n');
 
-// Cargar el inventario semilla al inicializar
-document.getElementById('inventarioProblemas').value = INVENTARIO_SEMILLA;
 
 document.getElementById('fileCurso').addEventListener('change', e => {
   const f = e.target.files[0];
@@ -2005,13 +1959,6 @@ const PROMPT_DIAGNOSTICO = `Eres un experto en diseño instruccional y evaluaci�
 CONTEXTO INSTITUCIONAL (bases conceptuales que rigen tu análisis):
 \${CONTEXTO_INSTITUCIONAL}
 
-INVENTARIO DE PROBLEMAS CONOCIDOS (vocabulario controlado):
-{{INVENTARIO}}
-
-Este inventario contiene problemas detectados en evaluaciones anteriores con su código de ítem del checklist y un título estable. Cuando detectes un problema en este curso, intenta matchearlo contra este inventario:
-- Si coincide con un problema del inventario → reutiliza el problema_id y el título EXACTOS del inventario en el JSON estructurado (\`es_nuevo: false\`)
-- Si NO coincide → propón un problema_id nuevo (NUEVO-001, NUEVO-002...) y un título corto, reutilizable y compatible en estilo con los del inventario (\`es_nuevo: true\`)
-
 CRÉDITOS DEL CURSO: {{CREDITOS}} crédito(s).
 {{CREDITOS_NOTA}}
 
@@ -2098,20 +2045,7 @@ Al final de la respuesta, emite el JSON con la cobertura COMPLETA del checklist.
       "recomendacion_pedagogo": "..."
     }
     // ... CONTINUAR CON TODOS los ítems del checklist, en el orden de los códigos
-  ],
-  "problemas_detectados": [
-    {
-      "secuencia": 1,
-      "problema_id": "<ID del inventario si hay match, o NUEVO-001/002/... si es nuevo>",
-      "es_nuevo": true,
-      "confianza": 0.85,
-      "titulo": "<usa el título del inventario si es match; si es nuevo, propón título corto y reutilizable>",
-      "codigos_checklist_relacionados": ["F1.C2.I2"],
-      "prioridad": "ALTA|MEDIA|BAJA",
-      "responsable_correccion": "Autor|Autor+Pedagogo|Diseño|Administración",
-      "donde_va": "ubicación exacta en el curso",
-      "como_resolverlo": "resumen de 2-3 líneas de la solución inductiva"
-    }
+  ]
   ]
 }
 \`\`\`
@@ -2120,8 +2054,7 @@ REGLAS DEL BLOQUE JSON:
 - El array \`checklist\` debe contener TODOS los ítems del checklist, con su estado evaluado, en el orden de los códigos.
 - Cada ítem debe incluir \`evidencia_encontrada\` y \`recomendacion_pedagogo\`.
 - Los ítems de módulo 4 (F2.C12 y F2.C13) marcados NO_APLICA deben tener estado "NO_APLICA".
-- En \`problemas_detectados\`, usa el inventario de problemas conocidos para decidir el \`problema_id\` y \`titulo\`.
-- Los problemas que no se anclen a un ítem específico del checklist usan \`codigos_checklist_relacionados\` con código sintético \`F0.C0.I001\`, etc.`;
+`;
 
 
 const PROMPT_REPORTE = `Tienes a continuación el diagnóstico pedagógico técnico de un curso virtual bajo el modelo EAN Virtual 2.0. Tu tarea es convertirlo en un reporte claro, directo y accionable para el autor del curso, con propuestas que sigan el marco institucional.
@@ -2255,29 +2188,6 @@ FORMATO DE SALIDA (Markdown limpio):
 ## Próximos pasos
 (qué hacer primero, qué requiere acompañamiento del equipo de pedagogía — máximo 3-4 puntos)
 
----
-
-BLOQUE JSON ESTRUCTURADO OBLIGATORIO:
-
-Al final del reporte (después del Markdown), emite las propuestas inductivas como JSON estructurado para alimentar la pestaña de Datos. **Delimita el JSON exactamente con estas marcas:**
-
-\`\`\`json
-{
-  "propuestas_inductivas": [
-    {
-      "secuencia": 1,
-      "patron": "A|B|C|D|E",
-      "logro_micrologro": "...",
-      "disparador": "...",
-      "actividad_estudiante": ["paso 1", "paso 2", "paso 3"],
-      "descubrimiento_esperado": "...",
-      "mecanismo_verificacion": "...",
-      "recursos_sugeridos": "..."
-    }
-    // ... 4 a 6 propuestas
-  ]
-}
-\`\`\`
 `;
 
 // ============================================================
@@ -2310,11 +2220,10 @@ function limpiarBloqueJson(texto) {
   return texto.replace(/```json\s*[\s\S]*?\s*```/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// Combina los JSON de ambas llamadas (diagnóstico + reporte) con metadata
+// Combina el JSON del diagnóstico con metadata
 function combinarJsonEstructurado(textoDiag, textoRep, metadata) {
   const jsonDiag = extraerBloqueJson(textoDiag) || {};
-  const jsonRep = extraerBloqueJson(textoRep) || {};
-  if (Object.keys(jsonDiag).length === 0 && Object.keys(jsonRep).length === 0) return null;
+  if (Object.keys(jsonDiag).length === 0) return null;
   return {
     metadata: {
       ...metadata,
@@ -2322,90 +2231,11 @@ function combinarJsonEstructurado(textoDiag, textoRep, metadata) {
       id_evaluacion: `EV-${metadata.fecha.substring(0, 10)}-${metadata.curso.replace(/[^a-zA-Z0-9]/g, '').substring(0, 12)}`
     },
     resumen: jsonDiag.resumen || null,
-    alineacion_modelo_ean: jsonDiag.alineacion_modelo_ean || [],
-    cumplimiento_guia_evaluacion: jsonDiag.cumplimiento_guia_evaluacion || [],
-    checklist: jsonDiag.checklist || [],
-    problemas_detectados: jsonDiag.problemas_detectados || [],
-    propuestas_inductivas: jsonRep.propuestas_inductivas || []
+    checklist: jsonDiag.checklist || []
   };
 }
 
-// ============================================================
-// GENERACIÓN DE CSV
-// ============================================================
-function escapeCSV(val) {
-  if (val === null || val === undefined) return '';
-  const str = String(val);
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return '"' + str.replace(/"/g, '""') + '"';
-  }
-  return str;
-}
 
-function generarCSV(datos) {
-  if (!datos || !datos.checklist) return '';
-  const meta = datos.metadata;
-  const problemasPorCodigo = {};
-
-  // Indexar problemas por código de checklist
-  (datos.problemas_detectados || []).forEach(p => {
-    (p.codigos_checklist_relacionados || []).forEach(cod => {
-      if (!problemasPorCodigo[cod]) problemasPorCodigo[cod] = [];
-      problemasPorCodigo[cod].push(p);
-    });
-  });
-
-  // Encabezados
-  const headers = [
-    'id_evaluacion', 'curso', 'autor', 'programa', 'fecha', 'version',
-    'codigo_item', 'fase', 'componente', 'item_titulo', 'responsable_institucional',
-    'estado', 'observacion',
-    'problema_id', 'problema_titulo', 'es_nuevo', 'confianza',
-    'prioridad', 'responsable_correccion', 'donde_va', 'como_resolverlo'
-  ];
-  const rows = [headers.join(',')];
-
-  // Fila por cada ítem del checklist
-  datos.checklist.forEach(it => {
-    const problemas = problemasPorCodigo[it.codigo] || [];
-    if (problemas.length === 0) {
-      // Sin problema asociado
-      rows.push([
-        meta.id_evaluacion, meta.curso, meta.autor, meta.programa, meta.fecha, meta.version_evaluacion,
-        it.codigo, it.fase, it.componente, it.item, it.responsable_institucional,
-        it.estado, it.observacion || '',
-        '', '', '', '', '', '', '', ''
-      ].map(escapeCSV).join(','));
-    } else {
-      // Una fila por cada problema asociado (denormalización para 1-a-N)
-      problemas.forEach(p => {
-        rows.push([
-          meta.id_evaluacion, meta.curso, meta.autor, meta.programa, meta.fecha, meta.version_evaluacion,
-          it.codigo, it.fase, it.componente, it.item, it.responsable_institucional,
-          it.estado, it.observacion || '',
-          p.problema_id, p.titulo, p.es_nuevo, p.confianza,
-          p.prioridad, p.responsable_correccion, p.donde_va, p.como_resolverlo
-        ].map(escapeCSV).join(','));
-      });
-    }
-  });
-
-  // Problemas huérfanos (con códigos sintéticos F0.C0.IX)
-  (datos.problemas_detectados || []).forEach(p => {
-    const codigosHuérfanos = (p.codigos_checklist_relacionados || []).filter(c => c.startsWith('F0.'));
-    codigosHuérfanos.forEach(cod => {
-      rows.push([
-        meta.id_evaluacion, meta.curso, meta.autor, meta.programa, meta.fecha, meta.version_evaluacion,
-        cod, 'Transversal', 'Huérfano (no anclado al checklist)', '(problema transversal)', '',
-        'PROBLEMA', '',
-        p.problema_id, p.titulo, p.es_nuevo, p.confianza,
-        p.prioridad, p.responsable_correccion, p.donde_va, p.como_resolverlo
-      ].map(escapeCSV).join(','));
-    });
-  });
-
-  return rows.join('\n');
-}
 
 // ============================================================
 // DESCARGAS DE ARCHIVOS
@@ -2422,17 +2252,7 @@ function descargarArchivo(contenido, nombre, mimeType) {
   URL.revokeObjectURL(url);
 }
 
-function descargarJson() {
-  if (!datosEstructurados) return;
-  const nombre = `${datosEstructurados.metadata.id_evaluacion}.json`;
-  descargarArchivo(JSON.stringify(datosEstructurados, null, 2), nombre, 'application/json');
-}
 
-function descargarCSV() {
-  if (!datosEstructurados) return;
-  const nombre = `${datosEstructurados.metadata.id_evaluacion}.csv`;
-  descargarArchivo(generarCSV(datosEstructurados), nombre, 'text/csv;charset=utf-8');
-}
 
 async function iniciarDiagnostico() {
   const apiKey = document.getElementById('apiKey').value.trim();
@@ -2485,7 +2305,6 @@ async function iniciarDiagnostico() {
     log('Archivos listos. Enviando al modelo ' + modelName + '...');
 
     setStep(2, 'active', 'Analizando con IA...');
-    const inventario = document.getElementById('inventarioProblemas').value.trim() || '(vacío — no se proporcionó inventario, todos los problemas detectados se marcarán como nuevos)';
     const creditos = parseInt(courseCredits) || 0;
     const activeChecklist = usaArquitectura ? CHECKLIST_CON_ARQ : CHECKLIST_SIN_ARQ;
     // IDs de módulo 4 (solo aplican a cursos de 4 créditos)
@@ -2507,7 +2326,6 @@ async function iniciarDiagnostico() {
       : (creditos === 4 ? 'El curso tiene 4 créditos/módulos. Todos los ítems aplican.' : 'No se especificaron créditos; evalúa todos los ítems según el contenido encontrado.');
     const tipoChecklist = usaArquitectura ? 'CON arquitectura pedagógica' : 'SIN arquitectura pedagógica';
     const promptDiag = PROMPT_DIAGNOSTICO
-        .replace('{{INVENTARIO}}', inventario)
         .replace('{{CHECKLIST}}', checklistText)
         .replace('{{CREDITOS}}', courseCredits || 'no especificado')
         .replace('{{CREDITOS_NOTA}}', creditosNota)
@@ -2546,9 +2364,9 @@ async function iniciarDiagnostico() {
       truncado: !!(r1.truncado || r2.truncado)
     });
     if (datosEstructurados) {
-      log('✓ Datos estructurados procesados: ' + (datosEstructurados.checklist?.length || 0) + ' ítems del checklist, ' + (datosEstructurados.problemas_detectados?.length || 0) + ' problemas, ' + (datosEstructurados.propuestas_inductivas?.length || 0) + ' propuestas inductivas');
+      log('✓ Checklist procesado: ' + (datosEstructurados.checklist?.length || 0) + ' ítems');
     } else {
-      log('⚠ No se pudieron extraer datos estructurados de la respuesta (revisa que el modelo emita los bloques JSON delimitados)');
+      log('⚠ No se pudieron extraer los datos del checklist (revisa que el modelo emita el bloque JSON delimitado)');
     }
 
     // Limpiar los bloques JSON del texto visible
@@ -2723,7 +2541,6 @@ function mostrarResultados(usage) {
       '<div style="padding:12px; font-size:13px; color:#555;">Descarga el archivo Excel (.xls) con la lista de chequeo diligenciada, lista para revisar con el equipo de pedagogía.</div>'
     : '<div style="padding:16px; color:#B91C1C;">No se pudieron extraer los datos del checklist. Revisa el log.</div>';
   document.getElementById('tecnicoAcciones').style.display = checklistItems ? 'flex' : 'none';
-  renderizarPestañaDatos();
 
   // Mostrar el uso de tokens
   const card = document.getElementById('usageCard');
@@ -2745,123 +2562,7 @@ function mostrarResultados(usage) {
   document.getElementById('resultsCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-// ============================================================
-// RENDERIZADO DE LA PESTAÑA DATOS
-// ============================================================
-function renderizarPestañaDatos() {
-  const area = document.getElementById('datosArea');
-  const acciones = document.getElementById('datosAcciones');
 
-  if (!datosEstructurados) {
-    area.innerHTML = '<div style="padding:24px; text-align:center; color:#B91C1C;">No se pudieron extraer los datos estructurados. El modelo no emitió bloques JSON correctos. Revisa el log y reintenta.</div>';
-    acciones.style.display = 'none';
-    return;
-  }
-
-  const d = datosEstructurados;
-  const r = d.resumen || {};
-  const totalProblemas = (d.problemas_detectados || []).length;
-  const nuevos = (d.problemas_detectados || []).filter(p => p.es_nuevo).length;
-  const conocidos = totalProblemas - nuevos;
-
-  let html = `
-    <div style="margin-bottom:16px; padding:14px; background:#F8F8F6; border-radius:8px; font-size:13px;">
-      <strong>Evaluación:</strong> ${escapeHtml(d.metadata.id_evaluacion)}<br>
-      <strong>Curso:</strong> ${escapeHtml(d.metadata.curso)} · <strong>Autor:</strong> ${escapeHtml(d.metadata.autor)} · <strong>Programa:</strong> ${escapeHtml(d.metadata.programa)}<br>
-      <strong>Fecha:</strong> ${escapeHtml(d.metadata.fecha.substring(0, 10))} · <strong>Modelo:</strong> ${escapeHtml(d.metadata.modelo_ia)}
-    </div>
-    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:18px;">
-      <div style="padding:14px; background:#ECFDF5; border:1px solid #BBF7D0; border-radius:8px;"><div style="font-size:11px; color:#888; text-transform:uppercase;">Cumple</div><div style="font-size:22px; font-weight:600; color:#15803D;">${r.cumple ?? '—'}</div></div>
-      <div style="padding:14px; background:#FEF9E7; border:1px solid #FDE68A; border-radius:8px;"><div style="font-size:11px; color:#888; text-transform:uppercase;">Parcial</div><div style="font-size:22px; font-weight:600; color:#92400E;">${r.parcial ?? '—'}</div></div>
-      <div style="padding:14px; background:#FEE2E2; border:1px solid #FCA5A5; border-radius:8px;"><div style="font-size:11px; color:#888; text-transform:uppercase;">Ausente</div><div style="font-size:22px; font-weight:600; color:#B91C1C;">${r.ausente ?? '—'}</div></div>
-      <div style="padding:14px; background:#F0F5FF; border:1px solid #BED2F7; border-radius:8px;"><div style="font-size:11px; color:#888; text-transform:uppercase;">Problemas</div><div style="font-size:22px; font-weight:600; color:#1E40AF;">${totalProblemas}</div><div style="font-size:11px; color:#666;">${conocidos} conocidos · ${nuevos} nuevos</div></div>
-    </div>
-
-    <h3 style="font-size:14px; margin:0 0 8px 0;">Problemas detectados</h3>
-    <div style="overflow:auto; margin-bottom:18px; border:1px solid #E5E5E2; border-radius:6px;">
-      <table style="width:100%; border-collapse:collapse; font-size:12px;">
-        <thead style="background:#F8F8F6;">
-          <tr>
-            <th style="padding:8px; text-align:left; border-bottom:1px solid #E5E5E2;">ID</th>
-            <th style="padding:8px; text-align:left; border-bottom:1px solid #E5E5E2;">Título</th>
-            <th style="padding:8px; text-align:left; border-bottom:1px solid #E5E5E2;">Códigos</th>
-            <th style="padding:8px; text-align:center; border-bottom:1px solid #E5E5E2;">Estado</th>
-            <th style="padding:8px; text-align:center; border-bottom:1px solid #E5E5E2;">Confianza</th>
-            <th style="padding:8px; text-align:center; border-bottom:1px solid #E5E5E2;">Prioridad</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${(d.problemas_detectados || []).map(p => `
-            <tr style="border-bottom:1px solid #F0F0EE;">
-              <td style="padding:8px; font-family:monospace; font-size:11px;">${escapeHtml(p.problema_id || '')}</td>
-              <td style="padding:8px;">${escapeHtml(p.titulo || '')}</td>
-              <td style="padding:8px; font-family:monospace; font-size:11px; color:#666;">${escapeHtml((p.codigos_checklist_relacionados || []).join(', '))}</td>
-              <td style="padding:8px; text-align:center;">${p.es_nuevo ? '<span style="display:inline-block; padding:2px 6px; background:#FEE2E2; color:#B91C1C; border-radius:4px; font-size:10px; font-weight:600;">NUEVO</span>' : '<span style="display:inline-block; padding:2px 6px; background:#ECFDF5; color:#15803D; border-radius:4px; font-size:10px; font-weight:600;">CONOCIDO</span>'}</td>
-              <td style="padding:8px; text-align:center; font-family:monospace;">${p.confianza !== undefined ? (p.confianza * 100).toFixed(0) + '%' : '—'}</td>
-              <td style="padding:8px; text-align:center; font-size:11px;">${escapeHtml(p.prioridad || '—')}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>
-
-    <h3 style="font-size:14px; margin:0 0 8px 0;">Checklist completo (${(d.checklist || []).length} ítems)</h3>
-    <div style="margin-bottom:10px;">
-      <label style="font-size:12px; margin-right:10px;">Filtrar: 
-        <select id="filtroEstadoChecklist" onchange="filtrarChecklist()" style="padding:4px 8px; border:1px solid #D5D5D2; border-radius:4px; font-size:12px;">
-          <option value="todos">Todos los estados</option>
-          <option value="PARCIAL">Solo parcial</option>
-          <option value="AUSENTE">Solo ausente</option>
-          <option value="CUMPLE">Solo cumple</option>
-          <option value="NO_CUMPLE">Parcial + Ausente</option>
-        </select>
-      </label>
-    </div>
-    <div style="overflow:auto; max-height:500px; border:1px solid #E5E5E2; border-radius:6px;">
-      <table style="width:100%; border-collapse:collapse; font-size:12px;" id="tablaChecklist">
-        <thead style="background:#F8F8F6; position:sticky; top:0;">
-          <tr>
-            <th style="padding:8px; text-align:left; border-bottom:1px solid #E5E5E2;">Código</th>
-            <th style="padding:8px; text-align:left; border-bottom:1px solid #E5E5E2;">Fase</th>
-            <th style="padding:8px; text-align:left; border-bottom:1px solid #E5E5E2;">Ítem</th>
-            <th style="padding:8px; text-align:center; border-bottom:1px solid #E5E5E2;">Estado</th>
-            <th style="padding:8px; text-align:left; border-bottom:1px solid #E5E5E2;">Observación</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${(d.checklist || []).map(it => {
-            const color = it.estado === 'CUMPLE' ? '#15803D' : it.estado === 'PARCIAL' ? '#92400E' : '#B91C1C';
-            const bg = it.estado === 'CUMPLE' ? '#ECFDF5' : it.estado === 'PARCIAL' ? '#FEF9E7' : '#FEE2E2';
-            return `
-              <tr class="row-checklist" data-estado="${it.estado}" style="border-bottom:1px solid #F0F0EE;">
-                <td style="padding:6px 8px; font-family:monospace; font-size:11px;">${escapeHtml(it.codigo)}</td>
-                <td style="padding:6px 8px; font-size:11px; color:#666;">${escapeHtml(it.fase)}</td>
-                <td style="padding:6px 8px;">${escapeHtml(it.item)}</td>
-                <td style="padding:6px 8px; text-align:center;"><span style="display:inline-block; padding:2px 6px; background:${bg}; color:${color}; border-radius:4px; font-size:10px; font-weight:600;">${escapeHtml(it.estado)}</span></td>
-                <td style="padding:6px 8px; font-size:11px; color:#555;">${escapeHtml(it.observacion || '')}</td>
-              </tr>
-            `;
-          }).join('')}
-        </tbody>
-      </table>
-    </div>
-  `;
-
-  area.innerHTML = html;
-  acciones.style.display = 'flex';
-}
-
-function filtrarChecklist() {
-  const filtro = document.getElementById('filtroEstadoChecklist').value;
-  document.querySelectorAll('.row-checklist').forEach(row => {
-    const estado = row.getAttribute('data-estado');
-    let visible = true;
-    if (filtro === 'todos') visible = true;
-    else if (filtro === 'NO_CUMPLE') visible = (estado === 'PARCIAL' || estado === 'AUSENTE');
-    else visible = (estado === filtro);
-    row.style.display = visible ? '' : 'none';
-  });
-}
 
 function escapeHtml(s) {
   if (s === null || s === undefined) return '';
