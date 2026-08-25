@@ -15,6 +15,7 @@ Requiere Python 3.8+ (incluido en macOS y Windows modernos).
 
 import html as html_std
 import json
+import os
 import platform
 import re
 import subprocess
@@ -126,6 +127,41 @@ def peso_mb(archivos: list) -> float:
     return sum(i.file_size for i in archivos) / (1024 * 1024)
 
 
+_RESERVADOS_WIN = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+
+def nombre_seguro(nombre: str) -> str:
+    """Devuelve un nombre de archivo válido en Windows, macOS y Linux."""
+    partes = nombre.replace("\\", "/").split("/")
+    seguras: list[str] = []
+    for parte in partes:
+        parte = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", parte)
+        parte = parte.strip(" .")
+        if not parte:
+            parte = "_"
+        if parte.split(".")[0].upper() in _RESERVADOS_WIN:
+            parte = "_" + parte
+        seguras.append(parte)
+    return "/".join(seguras)
+
+
+def _prefijo_nt(p: Path) -> Path:
+    """En Windows, convierte a ruta de longitud extendida (evita MAX_PATH=260)."""
+    if os.name != "nt":
+        return p
+    s = os.path.abspath(str(p))
+    return Path(s) if s.startswith("\\\\?\\") else Path("\\\\?\\" + s)
+
+
+def _sin_prefijo_nt(p) -> str:
+    s = str(p)
+    return s[4:] if s.startswith("\\\\?\\") else s
+
+
 def titulo_del_manifest(zf: zipfile.ZipFile) -> str:
     try:
         with zf.open("imsmanifest.xml") as f:
@@ -140,8 +176,11 @@ def titulo_del_manifest(zf: zipfile.ZipFile) -> str:
 
 
 def extraer_imscc(ruta_imscc: str, carpeta_destino: str, cb_progreso=None) -> dict:
-    ruta   = Path(ruta_imscc)
-    destino = Path(carpeta_destino)
+    ruta      = Path(ruta_imscc)
+    destino   = Path(carpeta_destino)
+    destino_d = _prefijo_nt(destino)
+
+    avisos: list[str] = []
 
     with zipfile.ZipFile(ruta, "r") as zf:
         todos            = zf.namelist()
@@ -149,16 +188,19 @@ def extraer_imscc(ruta_imscc: str, carpeta_destino: str, cb_progreso=None) -> di
         peso_total       = peso_mb(seleccionados)
         titulo           = titulo_del_manifest(zf)
 
-        destino.mkdir(parents=True, exist_ok=True)
+        destino_d.mkdir(parents=True, exist_ok=True)
 
         total = len(seleccionados)
         for i, info in enumerate(seleccionados):
             if cb_progreso:
                 cb_progreso(i, total, info.filename)
-            dest_archivo = destino / info.filename
-            dest_archivo.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(info) as src, open(dest_archivo, "wb") as dst:
-                dst.write(src.read())
+            dest_archivo = destino_d / nombre_seguro(info.filename)
+            try:
+                dest_archivo.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info) as src, open(dest_archivo, "wb") as dst:
+                    dst.write(src.read())
+            except OSError as ex:
+                avisos.append(f"{info.filename}: {ex}")
 
         if cb_progreso:
             cb_progreso(total, total, "Generando archivo consolidado...")
@@ -177,16 +219,22 @@ def extraer_imscc(ruta_imscc: str, carpeta_destino: str, cb_progreso=None) -> di
             "evaluaciones_qti":       len(qti),
             "paginas_contenido_html": len(wiki),
             "actividades_lti_h5p":    len(lti),
-            "carpeta_destino":        str(destino),
+            "carpeta_destino":        _sin_prefijo_nt(destino_d),
         }
 
-        with open(destino / "resumen_extraccion.json", "w", encoding="utf-8") as f:
-            json.dump(resumen, f, ensure_ascii=False, indent=2)
-
         # Generar archivo consolidado
-        ruta_md = crear_archivo_consolidado(destino, titulo, ruta.name)
-        resumen["archivo_consolidado"] = str(ruta_md)
+        ruta_md = crear_archivo_consolidado(destino_d, titulo, ruta.name, avisos)
+        resumen["archivo_consolidado"] = _sin_prefijo_nt(ruta_md)
         resumen["peso_consolidado_kb"] = round(ruta_md.stat().st_size / 1024, 1)
+
+        resumen["errores_extraccion"] = avisos
+
+        if avisos:
+            with open(destino_d / "errores_extraccion.txt", "w", encoding="utf-8") as f:
+                f.write("\n".join(avisos))
+
+        with open(destino_d / "resumen_extraccion.json", "w", encoding="utf-8") as f:
+            json.dump(resumen, f, ensure_ascii=False, indent=2)
 
         return resumen
 
@@ -444,11 +492,14 @@ LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 def _sep(lineas: list[str]):
     lineas += ["", "---", ""]
 
-def crear_archivo_consolidado(carpeta: Path, titulo_curso: str, nombre_origen: str) -> Path:
+def crear_archivo_consolidado(carpeta: Path, titulo_curso: str, nombre_origen: str, avisos: list[str] | None = None) -> Path:
     """
     Lee todos los archivos extraídos y genera contenido_consolidado.md
     con el contenido completo del curso en texto legible por un LLM.
+    Los problemas de lectura se registran en `avisos` (no dentro del .md).
     """
+    if avisos is None:
+        avisos = []
     L: list[str] = []
 
     # ── Encabezado ────────────────────────────────────────────────────────────
@@ -464,7 +515,11 @@ def crear_archivo_consolidado(carpeta: Path, titulo_curso: str, nombre_origen: s
 
     ruta_modulos = carpeta / "course_settings" / "module_meta.xml"
     if ruta_modulos.exists():
-        modulos = parsear_modulos(ruta_modulos)
+        try:
+            modulos = parsear_modulos(ruta_modulos)
+        except Exception as ex:
+            avisos.append(f"module_meta.xml: {ex}")
+            modulos = []
         if modulos:
             for mod in modulos:
                 L.append(f"### Módulo {mod['posicion']}: {mod['titulo']}")
@@ -497,8 +552,9 @@ def crear_archivo_consolidado(carpeta: Path, titulo_curso: str, nombre_origen: s
                     html_raw = pagina.read_text(encoding="utf-8", errors="replace")
                     texto    = html_a_texto(html_raw)
                     L.append(texto if texto else "*(sin contenido textual)*")
-                except Exception as e:
-                    L.append(f"*(error al leer: {e})*")
+                except Exception as ex:
+                    avisos.append(f"{pagina.name}: {ex}")
+                    L.append("*(contenido no disponible)*")
                 L.append("")
         else:
             L.append("*(No se encontraron páginas HTML)*")
@@ -518,7 +574,11 @@ def crear_archivo_consolidado(carpeta: Path, titulo_curso: str, nombre_origen: s
         archivos_qti = sorted(carpeta_qti.glob("*.qti"))
         if archivos_qti:
             for archivo in archivos_qti:
-                datos    = parsear_qti(archivo)
+                try:
+                    datos = parsear_qti(archivo)
+                except Exception as ex:
+                    avisos.append(f"{archivo.name}: {ex}")
+                    continue
                 tipo_str = "Banco de preguntas" if datos["tipo"] == "banco" else "Evaluación"
                 L.append(f"### {tipo_str}: {datos['nombre']}")
                 L.append("")
@@ -552,7 +612,11 @@ def crear_archivo_consolidado(carpeta: Path, titulo_curso: str, nombre_origen: s
 
     ruta_rub = carpeta / "course_settings" / "rubrics.xml"
     if ruta_rub.exists() and ruta_rub.stat().st_size > 100:
-        rubricas = parsear_rubricas(ruta_rub)
+        try:
+            rubricas = parsear_rubricas(ruta_rub)
+        except Exception as ex:
+            avisos.append(f"rubrics.xml: {ex}")
+            rubricas = []
         if rubricas:
             for rub in rubricas:
                 L.append(f"### {rub['titulo']}  *(puntaje total: {rub['puntos_max']})*")
@@ -591,7 +655,11 @@ def crear_archivo_consolidado(carpeta: Path, titulo_curso: str, nombre_origen: s
             L.append("| # | Título | URL del recurso |")
             L.append("|---|---|---|")
             for num, archivo in enumerate(archivos_lti, 1):
-                datos_lti = parsear_lti(archivo)
+                try:
+                    datos_lti = parsear_lti(archivo)
+                except Exception as ex:
+                    avisos.append(f"{archivo.name}: {ex}")
+                    continue
                 url       = datos_lti["url_recurso"] or datos_lti["url_herramienta"] or "—"
                 titulo_lti = datos_lti["titulo"].replace("|", "\\|")
                 L.append(f"| {num} | {titulo_lti} | {url} |")
@@ -660,8 +728,9 @@ def crear_archivo_consolidado(carpeta: Path, titulo_curso: str, nombre_origen: s
                 L.append("```json")
                 L.append(json.dumps(contenido, ensure_ascii=False, indent=2))
                 L.append("```")
-            except Exception:
-                L.append("*(error al leer JSON)*")
+            except Exception as ex:
+                avisos.append(f"{jf.name}: {ex}")
+                L.append("*(contenido no disponible)*")
             L.append("")
 
     _sep(L)
@@ -825,9 +894,9 @@ class App(tk.Tk):
                 "Asegúrate de seleccionar un archivo exportado desde Canvas u otro LMS."
             ))
         except PermissionError as e:
-            self.after(0, lambda: self._error(f"Sin permisos de escritura:\n{e}"))
+            self.after(0, lambda e=e: self._error(f"Sin permisos de escritura:\n{e}"))
         except Exception as e:
-            self.after(0, lambda: self._error(str(e)))
+            self.after(0, lambda e=e: self._error(str(e)))
 
     def _resultado(self, r: dict):
         self._pct.set(100)
