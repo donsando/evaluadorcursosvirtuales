@@ -430,7 +430,7 @@ class App(tk.Tk):
             stats = convertir_pdf(self._ruta_pdf, self._ruta_salida, progreso)
             self.after(0, lambda: self._resultado(stats))
         except Exception as e:
-            self.after(0, lambda: self._error(str(e)))
+            self.after(0, lambda e=e: self._error(str(e)))
 
     def _resultado(self, s: dict):
         self._pct.set(100)
